@@ -12,3 +12,8 @@
 .embedded-dj .shell{min-height:0;padding:12px clamp(10px,2vw,24px) 25px}
 .embedded-dj .hero{margin:8px 0 18px}
 .embedded-dj .hero h1{font-size:clamp(1.8rem,3.8vw,2.6rem)}
+
+/* Native dashboard presentation, no duplicate page chrome. */
+.integrated-cloud #admin-view>.hero .eyebrow{display:none}
+.integrated-cloud .shell{padding:10px 8px 18px}
+.integrated-cloud .hero h1{font-size:clamp(2rem,4vw,3.3rem)}

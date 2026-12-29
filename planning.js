@@ -5,7 +5,8 @@
  const fields=['names','email','date','location','type','guests','music','avoid','notes'];
  const configured=!!(window.DJICE_PLANNING_FIREBASE?.apiKey&&window.DJICE_PLANNING_FIREBASE?.projectId&&window.DJICE_PLANNING_FIREBASE?.appId);
  let drafts=[],activeId='',editing=null,view='client',vault=null,vaultKey=null,vaultSalt=null,vaultEpoch=0,saveQueue=Promise.resolve(),selectedId='',cloud=null,cloudConnected=false,cloudLoading=false,liveId='',liveTimer=null,lockTimer=null,toastTimer=null,printTimer=null;
- let localError=false,lastEnvelope=null,syncBusy=false;
+ let localError=false,lastEnvelope=null,syncBusy=false,integratedCloud=false,cloudLoaded=false;
+ const canManage=()=>!!vault&&(!integratedCloud||(cloudConnected&&cloudLoaded&&!syncBusy));
  const deletedIds=new Set();
  const wasDeleted=r=>[r.plan?.id,r.remoteId].some(id=>deletedIds.has(id));
  const activeDraft=()=>drafts.find(x=>x.plan.id===activeId);
@@ -124,13 +125,26 @@
  function renderLock(){
   const existing=!!getStored(VAULT_KEY);$('lock-title').textContent=existing?'Accéder à mes dossiers':'Créer mon espace DJ';$('lock-description').textContent=existing?'Déverrouillez votre coffre local.':'Choisissez un mot de passe d’au moins 8 caractères pour chiffrer vos dossiers DJ.';$('confirm-wrap').hidden=existing;$('admin-confirm').required=!existing;$('unlock-button').textContent=existing?'Déverrouiller':'Créer mon espace DJ';$('admin-password').autocomplete=existing?'current-password':'new-password';$('lock-msg').textContent='';
  }
- function persistVault(){
-  if(!vault||!vaultKey)return Promise.resolve(false);
+ function persistVault(changedRecords=[]){
+  if(!vault)return Promise.resolve(false);
+  if(integratedCloud){
+   // Integrated mode is online-only. Never decrypt, reset or overwrite the local vault.
+   if(!changedRecords.length)return Promise.resolve(true);
+   if(!cloud||!cloudConnected||!cloudLoaded){toast('Connectez Google pour enregistrer les dossiers.');return Promise.resolve(false);}
+   const epoch=vaultEpoch,snapshot=JSON.parse(JSON.stringify(changedRecords));
+   saveQueue=saveQueue.catch(()=>false).then(async()=>{
+    if(!vault||epoch!==vaultEpoch||!cloudConnected)return false;
+    try{const n=await cloud.push(snapshot);if(n!==snapshot.length)throw Error('Dossier supprimé');return true;}
+    catch{toast('Sauvegarde en ligne non confirmée. Réessayez avec « Sauvegarder les dossiers ».');return false;}
+   });return saveQueue;
+  }
+  if(!vaultKey)return Promise.resolve(false);
   const snapshot=JSON.parse(JSON.stringify(vault)),key=vaultKey,salt=vaultSalt,epoch=vaultEpoch;
   saveQueue=saveQueue.catch(()=>{}).then(async()=>{try{const envelope=await C.encryptVault(snapshot,key,salt);if(epoch!==vaultEpoch)return false;if(getStored(VAULT_KEY)!==lastEnvelope){toast('Le coffre a changé dans un autre onglet. Exportez vos dossiers avant de quitter.');return false;}const value=JSON.stringify(envelope);putStored(VAULT_KEY,value);lastEnvelope=value;return true;}catch{toast('Sauvegarde du coffre impossible. Exportez vos dossiers avant de fermer.');return false;}});
   return saveQueue;
  }
  async function unlock(){
+  if(integratedCloud)return;
   const p=$('admin-password').value,b=$('unlock-button');if(p.length<8){$('lock-msg').textContent='8 caractères au minimum.';return;}
   b.disabled=true;$('lock-msg').textContent='Déverrouillage sécurisé…';
   try{
@@ -148,19 +162,20 @@
  function armAutoLock(){clearTimeout(lockTimer);if(vault)lockTimer=setTimeout(()=>lockAdmin(true),15*60*1000);}
  async function clearVault(force=false){
   if(editing){
-   if(force){const p=C.plan(editing.plan),old=vault?.records.find(x=>x.id===editing.id);if(old){old.plan=p;old.updatedAt=Date.now();old.done=old.done.filter(id=>p.steps.some(s=>s.id===id));}else if(vault&&vault.records.length<200)vault.records.push(C.record({id:editing.id,plan:p,status:'draft'}));if(vault)await persistVault();}
+   if(force){const p=C.plan(editing.plan),old=vault?.records.find(x=>x.id===editing.id);if(old){old.plan=p;old.updatedAt=Date.now();old.done=old.done.filter(id=>p.steps.some(s=>s.id===id));}else if(vault&&vault.records.length<200)vault.records.push(C.record({id:editing.id,plan:p,status:'draft'}));if(vault)await persistVault(vault.records.filter(x=>x.id===editing.id));}
    else if(!confirm('Quitter la modification en cours sans l’enregistrer ?')){armAutoLock();return false;}
    editing=null;
   }
   if(vault){const saved=await saveQueue.catch(()=>false);if(saved===false&&!force&&!confirm('La dernière sauvegarde n’a pas abouti. Verrouiller quand même ? Exportez vos dossiers si nécessaire.'))return false;}
   if($('live-dialog').open)$('live-dialog').close();
-  clearTimeout(lockTimer);vaultEpoch++;deletedIds.clear();vault=null;vaultKey=null;vaultSalt=null;lastEnvelope=null;selectedId='';cloudConnected=false;cloud?.disconnectAdmin().catch(()=>{});
+  clearTimeout(lockTimer);vaultEpoch++;deletedIds.clear();cloudLoaded=false;vault=null;vaultKey=null;vaultSalt=null;lastEnvelope=null;selectedId='';cloudConnected=false;const disconnection=cloud?.disconnectAdmin().catch(()=>{});if(integratedCloud)await disconnection;
   $('admin-list').replaceChildren();$('admin-detail').replaceChildren();$('live-steps').replaceChildren();$('live-next').replaceChildren();
   $('live-title').textContent='Programme';$('summary-name').textContent='Votre événement';$('summary-date').textContent='';$('timeline').replaceChildren();for(const k of fields)$(k).value='';
   return true;
  }
  async function lockAdmin(force=false){if(await clearVault(force))showAdmin();}
  async function showClient(){
+  if(integratedCloud)return;
   if(vault){if(!await clearVault())return;}
   else if(editing){editing=null;}
   view='client';renderEditor();
@@ -168,9 +183,10 @@
  function showAdmin(){
   if(editing){if(!confirm('Quitter la modification sans l’enregistrer ?'))return;editing=null;}
   view='admin';if(configured&&!cloud&&!cloudLoading)prepareCloud();$('editor-view').hidden=true;$('admin-view').hidden=false;$('client-tab').classList.remove('active');$('admin-tab').classList.add('active');
+  if(integratedCloud&&!vault){vault={records:[],selectedId:''};vaultEpoch++;selectedId='';cloudLoaded=false;saveQueue=Promise.resolve(true);}
   $('admin-lock').hidden=!!vault;$('admin-content').hidden=!vault;$('lock-admin').hidden=!vault;if(vault){renderAdmin();armAutoLock();}else renderLock();updateCloudUI();
  }
- function touchRecord(r){r.updatedAt=Date.now();vault.selectedId=selectedId;persistVault();renderAdminMetrics();}
+ function touchRecord(r){r.updatedAt=Date.now();vault.selectedId=selectedId;persistVault([r]);renderAdminMetrics();}
  function renderAdminMetrics(){
   const list=vault?.records||[];$('metric-total').textContent=list.length;$('metric-pending').textContent=list.filter(r=>r.status==='draft'||r.status==='received').length;$('metric-confirmed').textContent=list.filter(r=>r.status==='confirmed').length;$('metric-done').textContent=list.filter(r=>r.status==='done').length;
  }
@@ -181,7 +197,7 @@
   if(!vault)return;const search=$('admin-search').value.trim().toLowerCase(),filter=$('admin-filter').value,list=$('admin-list');list.replaceChildren();
   const items=vault.records.filter(r=>(!filter||r.status===filter)&&(!search||[r.plan.names,r.plan.location,r.plan.date,r.plan.email,C.TYPES[r.plan.type]].join(' ').toLowerCase().includes(search))).sort((a,b)=>(a.plan.date||'9999').localeCompare(b.plan.date||'9999')||b.updatedAt-a.updatedAt);
   for(const r of items){const row=button('',()=>{selectedId=r.id;vault.selectedId=r.id;persistVault();renderAdminList();renderDetail();},'admin-row'+(selectedId===r.id?' active':''));const copy=el('div');copy.append(el('strong','',r.plan.names||'Nouveau dossier'),el('small','',C.dateLabel(r.plan.date)+' · '+(r.plan.location||C.TYPES[r.plan.type])));row.append(copy,el('span','pill '+r.status,C.STATUS[r.status]));list.append(row);}
-  if(!items.length)list.append(el('div','empty',vault.records.length?'Aucun dossier correspondant.':'Aucun dossier. Créez un événement ou importez un planning client.'));
+  if(!items.length)list.append(el('div','empty',integratedCloud&&!cloudLoaded?'Connectez votre compte Google pour afficher les plannings.':vault.records.length?'Aucun dossier correspondant.':'Aucun dossier. Créez un événement ou importez un planning client.'));
  }
  function renderDetail(){
   const box=$('admin-detail'),r=record();box.replaceChildren();
@@ -192,12 +208,13 @@
   if(r.remoteId&&cloudConnected)actions.append(button('Envoyer le statut',()=>sendStatus(r)));
   box.append(actions);
   const status=el('select');for(const [k,v] of Object.entries(C.STATUS))status.append(new Option(v,k));status.value=r.status;status.onchange=()=>{r.status=status.value;touchRecord(r);renderAdminList();pill.className='pill '+r.status;pill.textContent=C.STATUS[r.status];};
-  const notes=el('textarea');notes.rows=4;notes.maxLength=3000;notes.value=r.djNotes;notes.placeholder='Notes privées DJ, préparation technique…';notes.oninput=()=>{r.djNotes=notes.value;touchRecord(r);};
+  const notes=el('textarea');notes.rows=4;notes.maxLength=3000;notes.value=r.djNotes;notes.placeholder='Notes privées DJ, préparation technique…';notes.oninput=()=>{r.djNotes=notes.value;if(!integratedCloud)touchRecord(r);};if(integratedCloud)notes.onchange=()=>touchRecord(r);
   const info=el('div','fields one');info.append(stepInput('État du dossier',status),stepInput('Notes privées DJ',notes));box.append(info,el('h3','','Programme'));
   if(!p.steps.length)box.append(el('p','','Aucun moment enregistré.'));
   for(const s of p.steps){const line=el('div','detail-line');line.append(el('strong','',C.timeLabel(s)+' · '+s.title),el('small','',s.duration+' min'+(s.song?' · '+s.song:'')+(r.done.includes(s.id)?' · Terminé':'')));box.append(line);}
   const remove=button('Supprimer définitivement ce planning',()=>deletePlanning(r,remove),'btn danger full');remove.disabled=syncBusy;
   box.append(remove,el('p','small','Supprime ce dossier et ses copies sauvegardées en ligne. Connexion Google DJ requise.'));
+  if(integratedCloud&&!canManage()){for(const control of box.querySelectorAll('button,select,textarea,input'))control.disabled=true;}
  }
  async function deletePlanning(r,b){
   if(!vault||syncBusy||!vault.records.some(x=>x.id===r.id))return;
@@ -206,7 +223,7 @@
   const epoch=vaultEpoch,ids=new Set([r.plan.id,r.remoteId].filter(C.validId)),matches=x=>x.id===r.id||ids.has(x.plan.id)||ids.has(x.remoteId);
   const related=vault.records.filter(matches);syncBusy=true;b.disabled=true;updateCloudUI();
   try{
-   if(configured){const result=await cloud.deletePlanning(related);for(const id of result.ids)ids.add(id);}
+   if(configured){if(integratedCloud)await saveQueue.catch(()=>false);const result=await cloud.deletePlanning(related);for(const id of result.ids)ids.add(id);}
    if(!vault||epoch!==vaultEpoch)return;
    for(const id of ids)deletedIds.add(id);
    vault.records=vault.records.filter(x=>!matches(x));selectedId=vault.records.some(x=>x.id===selectedId)?selectedId:vault.records[0]?.id||'';vault.selectedId=selectedId;
@@ -214,14 +231,14 @@
   }catch{toast('Suppression non confirmée. Vérifiez la connexion Google et réessayez ; le dossier local est conservé.');}
   finally{syncBusy=false;if(vault&&epoch===vaultEpoch)renderAdmin();}
  }
- function editRecord(r){if(!vault)return;editing={id:r.id,plan:C.plan(r.plan)};view='editor';renderEditor();window.scrollTo({top:0});}
- function newAdminPlan(){if(!vault)return;if(vault.records.length>=200){toast('Maximum de 200 dossiers.');return;}editing={id:C.id(),plan:C.create('mariage',false)};view='editor';renderEditor();window.scrollTo({top:0});}
+ function editRecord(r){if(!canManage())return;editing={id:r.id,plan:C.plan(r.plan)};view='editor';renderEditor();window.scrollTo({top:0});}
+ function newAdminPlan(){if(!canManage()){toast('Connectez Google et récupérez les plannings.');return;}if(vault.records.length>=200){toast('Maximum de 200 dossiers.');return;}editing={id:C.id(),plan:C.create('mariage',false)};view='editor';renderEditor();window.scrollTo({top:0});}
  async function saveAdminPlan(){
-  if(!vault||!editing)return;const p=C.plan(editing.plan),old=vault.records.find(x=>x.id===editing.id);
+  if(!canManage()||!editing)return;const p=C.plan(editing.plan),old=vault.records.find(x=>x.id===editing.id);
   if(!old&&vault.records.length>=200){toast('Maximum de 200 dossiers.');return;}
   if(old){old.plan=p;old.done=old.done.filter(id=>p.steps.some(s=>s.id===id));old.updatedAt=Date.now();}
   else vault.records.push(C.record({id:editing.id,plan:p,status:'draft'}));
-  selectedId=editing.id;vault.selectedId=selectedId;const ok=await persistVault();if(!ok)return;editing=null;renderAdmin();toast('Dossier enregistré.');
+  selectedId=editing.id;vault.selectedId=selectedId;const ok=await persistVault(vault.records.filter(x=>x.id===selectedId));if(!ok)return;editing=null;renderAdmin();toast('Dossier enregistré.');
  }
  function importPlanIntoVault(p){
   if(!vault)return false;if(deletedIds.has(p.id)){toast('Ce planning a été supprimé définitivement.');return false;}const existing=vault.records.find(r=>r.plan.id===p.id);
@@ -230,12 +247,12 @@
   return true;
  }
  async function importAdmin(file){
-  if(!vault)return;const epoch=vaultEpoch,data=await fileJSON(file);if(!vault||epoch!==vaultEpoch)return;
+  if(!canManage())return;const epoch=vaultEpoch,data=await fileJSON(file);if(!canManage()||epoch!==vaultEpoch)return;let changed=[];
   if(data?.format==='djice-dossiers-v1'&&Array.isArray(data.records)){
    const imports=C.records(data.records).filter(r=>!wasDeleted(r));if(!confirm('Importer '+imports.length+' dossier(s) ? Les dossiers existants de même identifiant seront remplacés.'))return;
-   const map=new Map(vault.records.map(r=>[r.id,r]));for(const r of imports)map.set(r.id,r);if(map.size>200)throw Error('Maximum de 200 dossiers.');vault.records=[...map.values()];selectedId=imports[0]?.id||selectedId;
-  }else if(!importPlanIntoVault(parseImport(data)))return;
-  vault.selectedId=selectedId;if(await persistVault()){renderAdmin();toast('Import terminé.');}
+   const map=new Map(vault.records.map(r=>[r.id,r]));for(const r of imports)map.set(r.id,r);if(map.size>200)throw Error('Maximum de 200 dossiers.');vault.records=[...map.values()];selectedId=imports[0]?.id||selectedId;changed=imports;
+  }else{if(!importPlanIntoVault(parseImport(data)))return;changed=vault.records.filter(x=>x.id===selectedId);}
+  vault.selectedId=selectedId;if(await persistVault(changed)){renderAdmin();toast('Import terminé.');}else if(integratedCloud)renderAdmin();
  }
  function openLive(r){if(!vault)return;liveId=r.id;$('live-dialog').showModal();renderLive();clearInterval(liveTimer);liveTimer=setInterval(()=>{$('live-clock').textContent=new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit',second:'2-digit'});},1000);}
  function renderLive(){
@@ -254,9 +271,10 @@
   const ready=!!cloud,enabled=configured&&ready,admin=!!vault&&cloudConnected;
   $('send-cloud').hidden=!enabled;$('check-cloud').hidden=!enabled||!activeDraft()?.receipt;
   $('send-cloud-note').textContent=!configured?'Envoi en ligne indisponible. Contactez DJ ICE. Votre brouillon est conservé.':cloudLoading?'Préparation de la connexion…':ready?'Envoi sécurisé vers l’espace DJ, après validation du programme.':'Connexion en ligne indisponible. Réessayez ou contactez DJ ICE. Votre brouillon est conservé.';
-  $('cloud-admin-status').textContent=!configured?'Configuration Firebase requise.':cloudLoading?'Chargement de Firebase…':admin?'Compte DJ connecté. Vous pouvez récupérer et sauvegarder les dossiers.':ready?'Connectez le compte Google administrateur.':'Firebase indisponible.';
+  $('cloud-admin-status').textContent=!configured?'Configuration Firebase requise.':cloudLoading?'Chargement de Firebase…':admin?(integratedCloud?(cloudLoaded?'Compte DJ connecté. Les dossiers sont gérés en ligne.':'Compte DJ connecté. Récupérez les plannings pour commencer.'):'Compte DJ connecté. Vous pouvez récupérer et sauvegarder les dossiers.'):ready?'Connectez le compte Google administrateur.':'Firebase indisponible.';
   $('cloud-admin-login').hidden=!enabled||admin;$('cloud-admin-pull').hidden=!admin;$('cloud-admin-push').hidden=!admin;$('cloud-admin-logout').hidden=!admin;
-  $('cloud-admin-pull').disabled=syncBusy;$('cloud-admin-push').disabled=syncBusy;$('cloud-admin-logout').disabled=syncBusy;
+  $('cloud-admin-pull').disabled=syncBusy;$('cloud-admin-push').disabled=syncBusy||(integratedCloud&&!cloudLoaded);$('cloud-admin-logout').disabled=syncBusy;
+  if(integratedCloud){const can=canManage();for(const id of ['new-admin-plan','export-admin','import-admin'])$(id).disabled=!can;$('lock-admin').disabled=!cloudConnected||syncBusy;}
  }
  async function submitCloud(){
   const p=current();if(!cloud||editing||!p)return;
@@ -275,6 +293,7 @@
  async function pullCloud(){
   if(!vault||!cloudConnected||syncBusy)return;const epoch=vaultEpoch,b=$('cloud-admin-pull');syncBusy=true;b.disabled=true;updateCloudUI();renderDetail();
   try{
+   if(integratedCloud&&await saveQueue.catch(()=>false)===false){toast('Enregistrez d’abord les modifications en cours avec « Sauvegarder les dossiers ».');return;}
    const data=await cloud.pull();if(!vault||epoch!==vaultEpoch)return;
    for(const id of data.deletedIds)deletedIds.add(id);
    let added=0,updated=0;const map=new Map(vault.records.filter(r=>!wasDeleted(r)).map(r=>[r.id,r]));
@@ -282,16 +301,16 @@
    const list=[...map.values()];
    for(const v of data.submissions){
     const p=C.plan(v.payload);if(deletedIds.has(v.id)||deletedIds.has(p.id))continue;let r=list.find(r=>r.remoteId===v.id);
-    if(!r){if(list.length>=200)continue;r=C.record({id:C.id(),plan:p,status:v.status,remoteId:v.id,cloudTime:v.cloudTime});list.push(r);added++;}
+    if(!r){if(list.length>=200)continue;r=C.record({id:integratedCloud?v.id:C.id(),plan:p,status:v.status,remoteId:v.id,cloudTime:v.cloudTime});list.push(r);added++;}
     else if(v.cloudTime>r.cloudTime){const changed=p.updatedAt!==r.plan.updatedAt;if(changed){if(!confirm('Un nouveau programme est disponible pour « '+(p.names||'Client')+' ». Remplacer la version locale ?'))continue;r.plan=p;r.done=r.done.filter(x=>p.steps.some(s=>s.id===x));}r.status=C.STATUS[v.status]?v.status:r.status;r.cloudTime=v.cloudTime;r.updatedAt=Date.now();updated++;}
    }
-   vault.records=list;selectedId=list.some(r=>r.id===selectedId)?selectedId:list[0]?.id||'';vault.selectedId=selectedId;
+   vault.records=list;selectedId=list.some(r=>r.id===selectedId)?selectedId:list[0]?.id||'';vault.selectedId=selectedId;if(integratedCloud)cloudLoaded=true;
    if(await persistVault()){renderAdmin();toast(added+' nouveau(x) dossier(s), '+updated+' mise(s) à jour.');}
   }catch{toast('Récupération non confirmée. Les dossiers locaux sont conservés.');}finally{syncBusy=false;b.disabled=false;if(vault&&epoch===vaultEpoch){updateCloudUI();renderDetail();}}
  }
  async function pushCloud(){
   if(!vault||!cloudConnected||syncBusy||!confirm('Sauvegarder les dossiers DJ dans Firebase ? Leur accès est réservé au compte Google administrateur.'))return;
-  const b=$('cloud-admin-push'),epoch=vaultEpoch;syncBusy=true;b.disabled=true;updateCloudUI();renderDetail();const snapshot=JSON.parse(JSON.stringify(vault.records.filter(r=>!wasDeleted(r))));try{const n=await cloud.push(snapshot);toast(n+' dossier(s) sauvegardé(s) en ligne.');}catch{toast('Sauvegarde non confirmée ou partielle. Vérifiez Internet.');}finally{syncBusy=false;b.disabled=false;if(vault&&epoch===vaultEpoch){updateCloudUI();renderDetail();}}
+  const b=$('cloud-admin-push'),epoch=vaultEpoch;syncBusy=true;b.disabled=true;updateCloudUI();renderDetail();const snapshot=JSON.parse(JSON.stringify(vault.records.filter(r=>!wasDeleted(r))));try{if(integratedCloud)await saveQueue.catch(()=>false);const n=await cloud.push(snapshot);if(integratedCloud&&n===snapshot.length)saveQueue=Promise.resolve(true);toast(n+' dossier(s) sauvegardé(s) en ligne.');}catch{toast('Sauvegarde non confirmée ou partielle. Vérifiez Internet.');}finally{syncBusy=false;b.disabled=false;if(vault&&epoch===vaultEpoch){updateCloudUI();renderDetail();}}
  }
  async function sendStatus(r){
   if(syncBusy||!cloudConnected||!r.remoteId||!vault||r.status==='draft'){toast('Choisissez Reçu, Confirmé ou Terminé.');return;}
@@ -315,15 +334,18 @@
   $('export-admin').onclick=()=>{if(vault&&confirm('Télécharger les dossiers en JSON ? Ce fichier contient des données clients en clair. Conservez-le en sécurité.')){download({format:'djice-dossiers-v1',records:vault.records},'DJ_ICE_dossiers_'+new Date().toISOString().slice(0,10)+'.json');toast('Sauvegarde téléchargée.');}};
   $('live-close').onclick=()=>$('live-dialog').close();$('live-dialog').addEventListener('close',()=>{clearInterval(liveTimer);liveId='';$('live-steps').replaceChildren();if(vault)renderDetail();});
   $('live-complete').onclick=()=>{const r=vault?.records.find(x=>x.id===liveId),s=r?.plan.steps.find(x=>!r.done.includes(x.id));if(s){r.done.push(s.id);touchRecord(r);renderLive();}};
-  $('cloud-admin-login').onclick=connectDJ;$('cloud-admin-pull').onclick=pullCloud;$('cloud-admin-push').onclick=pushCloud;$('cloud-admin-logout').onclick=async()=>{if(cloud){await cloud.disconnectAdmin().catch(()=>{});cloudConnected=false;updateCloudUI();renderDetail();}};
+  $('cloud-admin-login').onclick=connectDJ;$('cloud-admin-pull').onclick=pullCloud;$('cloud-admin-push').onclick=pushCloud;$('cloud-admin-logout').onclick=async()=>{if(integratedCloud){await lockAdmin(false);return;}if(cloud){await cloud.disconnectAdmin().catch(()=>{});cloudConnected=false;updateCloudUI();renderDetail();}};
   window.addEventListener('afterprint',()=>{clearTimeout(printTimer);$('print-view').hidden=true;$('print-view').replaceChildren();});
   for(const event of ['pointerdown','keydown','input'])document.addEventListener(event,()=>{if(vault)armAutoLock();},{passive:true});
  }
  function start(){
   const params=new URLSearchParams(location.search),djMode=params.get('mode')==='dj';
   const embedded=djMode&&params.get('embed')==='1'&&window.parent!==window;
+  if(embedded){try{integratedCloud=window.parent.location.origin===location.origin&&window.parent.location.pathname==='/dj-ice/admin.html';}catch{integratedCloud=false;}}
   document.body.classList.toggle('embedded-dj',embedded);
-  readLocal();bind();if(djMode)showAdmin();else renderEditor();
+  document.body.classList.toggle('integrated-cloud',integratedCloud);
+  if(integratedCloud){$('cloud-help').textContent='Connectez Google DJ ICE pour accéder aux dossiers et les enregistrer en ligne. Les dossiers conservés uniquement dans le coffre local restent accessibles dans le site Planning d’origine.';}else readLocal();
+  bind();if(djMode)showAdmin();else renderEditor();
   if(configured)prepareCloud();else updateCloudUI();
  }
  start();
