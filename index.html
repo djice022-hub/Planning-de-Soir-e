@@ -5,7 +5,7 @@
   <meta name="theme-color" content="#101014"><meta name="description" content="Préparez le déroulement de votre événement avec DJ ICE.">
   <title>DJ ICE · Planning de soirée</title>
   <link rel="icon" type="image/webp" href="logo.webp">
-  <link rel="stylesheet" href="planning.css?v=6"><script defer src="planning-config.js?v=2"></script><script defer src="planning-core.js?v=1"></script><script defer src="planning.js?v=6"></script>
+  <link rel="stylesheet" href="planning.css?v=6"><script defer src="planning-config.js?v=2"></script><script defer src="planning-core.js?v=1"></script><script defer src="planning.js?v=7"></script>
 </head>
 <body>
   <header class="topbar"><div class="top-inner">
@@ -73,7 +73,7 @@
         <form id="unlock-form" class="fields one"><label>Mot de passe<input id="admin-password" type="password" minlength="8" maxlength="100" required autocomplete="current-password"></label><label id="confirm-wrap" hidden>Confirmer le mot de passe<input id="admin-confirm" type="password" minlength="8" maxlength="100" autocomplete="new-password"></label><button class="btn primary" type="submit" id="unlock-button">Déverrouiller</button></form>
         <p id="lock-msg" class="form-warning" role="status"></p><p class="small">Les dossiers locaux du DJ sont chiffrés sur cet appareil. Conservez votre mot de passe : il ne peut pas être récupéré automatiquement.</p>
       </div>
-      <div id="admin-content" hidden>
+      <div id="admin-content" hidden><div id="quote-bridge-status" class="status-box" role="status" hidden></div>
         <div class="admin-metrics"><div class="metric"><span>Dossiers</span><strong id="metric-total">0</strong></div><div class="metric"><span>À préparer</span><strong id="metric-pending">0</strong></div><div class="metric"><span>Confirmés</span><strong id="metric-confirmed">0</strong></div><div class="metric"><span>Terminés</span><strong id="metric-done">0</strong></div></div>
         <div class="admin-workspace">
           <section class="panel">
