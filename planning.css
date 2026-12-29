@@ -6,3 +6,9 @@
 @media print{ @page{size:A4;margin:13mm}html,body{background:#fff!important;color:#171717!important;font:12px/1.4 system-ui,sans-serif}.topbar,.shell,footer,dialog,#toast{display:none!important}#print-view{display:block!important}#print-view[hidden]{display:none!important}.print-brand{font-size:14px;font-weight:bold;color:#9b7536;border-bottom:1px solid #c9ab73;padding-bottom:7px}.print-title{font-size:23px;margin:8px 0}.print-meta{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin:10px 0}.print-step{break-inside:avoid;border-bottom:1px solid #ddd;padding:7px 0}.print-step h3{font-size:13px;margin:0 0 3px}.print-step p{margin:2px 0;white-space:pre-wrap;overflow-wrap:anywhere}.print-section{break-inside:avoid;margin:12px 0}.print-section h3{margin:0 0 3px}.print-section p{white-space:pre-wrap;overflow-wrap:anywhere;margin:0}}
 
 .btn.danger{color:#ffd2d4;border-color:#913e49;background:#411c24;}.btn.danger:hover:not(:disabled){background:#6d2532;border-color:#f1969b;}
+
+/* Compact version used inside the private dashboard. */
+.embedded-dj .topbar,.embedded-dj>footer{display:none}
+.embedded-dj .shell{min-height:0;padding:12px clamp(10px,2vw,24px) 25px}
+.embedded-dj .hero{margin:8px 0 18px}
+.embedded-dj .hero h1{font-size:clamp(1.8rem,3.8vw,2.6rem)}

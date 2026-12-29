@@ -319,6 +319,12 @@
   window.addEventListener('afterprint',()=>{clearTimeout(printTimer);$('print-view').hidden=true;$('print-view').replaceChildren();});
   for(const event of ['pointerdown','keydown','input'])document.addEventListener(event,()=>{if(vault)armAutoLock();},{passive:true});
  }
- function start(){readLocal();bind();renderEditor();if(configured)prepareCloud();else updateCloudUI();}
+ function start(){
+  const params=new URLSearchParams(location.search),djMode=params.get('mode')==='dj';
+  const embedded=djMode&&params.get('embed')==='1'&&window.parent!==window;
+  document.body.classList.toggle('embedded-dj',embedded);
+  readLocal();bind();if(djMode)showAdmin();else renderEditor();
+  if(configured)prepareCloud();else updateCloudUI();
+ }
  start();
 })();
