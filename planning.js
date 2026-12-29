@@ -251,7 +251,7 @@
  async function checkCloud(){if(!cloud||!activeDraft()?.receipt)return;const d=activeDraft();try{const r=await cloud.clientStatus(d.receipt.id);d.receipt.status=r.status;persistClient();renderSummary();$('send-cloud-note').textContent='État de votre dossier : '+(C.STATUS[r.status]||r.status);}catch{$('send-cloud-note').textContent='État non disponible pour cette session. Votre brouillon est conservé.';}}
  async function connectDJ(){
   if(!vault||!cloud)return;const epoch=vaultEpoch,b=$('cloud-admin-login');b.disabled=true;
-  try{await cloud.connectAdmin();if(!vault||epoch!==vaultEpoch){await cloud.disconnectAdmin();return;}cloudConnected=true;toast('Compte DJ connecté.');renderDetail();}
+  try{await cloud.connectAdmin();if(!vault||epoch!==vaultEpoch){await cloud.disconnectAdmin();return;}cloudConnected=true;toast('Compte DJ connecté.');renderDetail();updateCloudUI();await pullCloud();}
   catch{cloudConnected=false;toast('Connexion Google refusée ou règles Firebase non activées.');}finally{b.disabled=false;updateCloudUI();}
  }
  async function pullCloud(){
