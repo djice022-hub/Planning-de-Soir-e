@@ -5,7 +5,7 @@
   <meta name="theme-color" content="#101014"><meta name="description" content="Préparez le déroulement de votre événement avec DJ ICE.">
   <title>DJ ICE · Planning de soirée</title>
   <link rel="icon" type="image/webp" href="logo.webp">
-  <link rel="stylesheet" href="planning.css?v=4"><script defer src="planning-config.js?v=2"></script><script defer src="planning-core.js?v=1"></script><script defer src="planning.js?v=3"></script>
+  <link rel="stylesheet" href="planning.css?v=4"><script defer src="planning-config.js?v=2"></script><script defer src="planning-core.js?v=1"></script><script defer src="planning.js?v=4"></script>
 </head>
 <body>
   <header class="topbar"><div class="top-inner">
@@ -89,7 +89,7 @@
     </section>
   </main>
   <footer><span>DJ ICE · Planning de soirée</span><a href="https://djice022-hub.github.io/dj-ice/">Site DJ ICE</a></footer>
-  <dialog id="send-dialog" class="modal"><div class="section-row"><h2>Transmettre votre planning</h2><button class="icon-btn" type="button" id="close-send" aria-label="Fermer">×</button></div><p>Vérifiez votre programme avant de le transmettre.</p><div id="send-cloud-note" class="status-box">Envoi en ligne non configuré.</div><button id="send-cloud" class="btn primary full" type="button" hidden>Envoyer au DJ en ligne</button><button id="check-cloud" class="btn secondary full" type="button" hidden>Vérifier l’état de l’envoi</button><button id="download-send" class="btn secondary full" type="button">Télécharger le fichier à transmettre</button><button id="email-send" class="btn secondary full" type="button">Ouvrir mon application e-mail</button><button id="copy-send" class="btn subtle full" type="button">Copier le texte du planning</button><pre id="send-preview" class="send-preview"></pre><p class="small">L'e-mail s'ouvre en brouillon. Vous devez l'envoyer vous-même. Le partage en ligne, une fois configuré, transmet le dossier directement à l'espace DJ.</p></dialog>
+  <dialog id="send-dialog" class="modal"><div class="section-row"><h2>Transmettre votre planning</h2><button class="icon-btn" type="button" id="close-send" aria-label="Fermer">×</button></div><p>Vérifiez votre programme avant de le transmettre.</p><div id="send-cloud-note" class="status-box">Envoi en ligne non configuré.</div><button id="send-cloud" class="btn primary full" type="button" hidden>Envoyer au DJ en ligne</button><button id="check-cloud" class="btn secondary full" type="button" hidden>Vérifier l’état de l’envoi</button><pre id="send-preview" class="send-preview"></pre><p class="small">Le planning est transmis directement à l'espace DJ après validation de l'envoi.</p></dialog>
   <dialog id="live-dialog" class="modal live-modal"><div class="section-row"><div><p class="eyebrow">MODE DJ EN DIRECT</p><h2 id="live-title">Programme</h2></div><button id="live-close" type="button" class="icon-btn" aria-label="Fermer">×</button></div><div class="live-head"><strong id="live-clock">—</strong><span id="live-progress">0 / 0</span></div><div id="live-next" class="live-next"></div><div id="live-steps" class="live-steps"></div><button type="button" id="live-complete" class="btn primary full">Terminer le prochain moment</button></dialog>
   <div id="toast" role="status" aria-live="polite" hidden></div><section id="print-view" hidden></section>
 </body></html>

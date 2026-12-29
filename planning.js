@@ -1,7 +1,7 @@
 'use strict';
 (()=>{
  const C=window.PlanningCore,$=id=>document.getElementById(id);
- const CLIENT_KEY='djice-planning-client-v1',OLD_KEY='dj_ice_client_planning',VAULT_KEY='djice-planning-vault-v1',DJ_EMAIL='djice022@gmail.com';
+ const CLIENT_KEY='djice-planning-client-v1',OLD_KEY='dj_ice_client_planning',VAULT_KEY='djice-planning-vault-v1';
  const fields=['names','email','date','location','type','guests','music','avoid','notes'];
  const configured=!!(window.DJICE_PLANNING_FIREBASE?.apiKey&&window.DJICE_PLANNING_FIREBASE?.projectId&&window.DJICE_PLANNING_FIREBASE?.appId);
  let drafts=[],activeId='',editing=null,view='client',vault=null,vaultKey=null,vaultSalt=null,vaultEpoch=0,saveQueue=Promise.resolve(),selectedId='',cloud=null,cloudConnected=false,cloudLoading=false,liveId='',liveTimer=null,lockTimer=null,toastTimer=null,printTimer=null;
@@ -121,7 +121,6 @@
  function sendDialog(){
   if(!current())return;if(configured&&!cloud&&!cloudLoading)prepareCloud();$('send-preview').textContent=C.emailText(current());updateCloudUI();$('send-dialog').showModal();
  }
- async function copyText(text){try{await navigator.clipboard.writeText(text);toast('Planning copié.');}catch{const ta=el('textarea');ta.value=text;document.body.append(ta);ta.select();const ok=document.execCommand('copy');ta.remove();toast(ok?'Planning copié.':'Copie impossible : téléchargez le fichier.');}}
  function renderLock(){
   const existing=!!getStored(VAULT_KEY);$('lock-title').textContent=existing?'Accéder à mes dossiers':'Créer mon espace DJ';$('lock-description').textContent=existing?'Déverrouillez votre coffre local.':'Choisissez un mot de passe d’au moins 8 caractères pour chiffrer vos dossiers DJ.';$('confirm-wrap').hidden=existing;$('admin-confirm').required=!existing;$('unlock-button').textContent=existing?'Déverrouiller':'Créer mon espace DJ';$('admin-password').autocomplete=existing?'current-password':'new-password';$('lock-msg').textContent='';
  }
@@ -254,7 +253,7 @@
  function updateCloudUI(){
   const ready=!!cloud,enabled=configured&&ready,admin=!!vault&&cloudConnected;
   $('send-cloud').hidden=!enabled;$('check-cloud').hidden=!enabled||!activeDraft()?.receipt;
-  $('send-cloud-note').textContent=!configured?'Envoi en ligne non activé. Utilisez le fichier ou le brouillon e-mail.':cloudLoading?'Préparation de la connexion…':ready?'Envoi sécurisé vers l’espace DJ, après validation du programme.':'Connexion en ligne indisponible. Utilisez le fichier ou réessayez.';
+  $('send-cloud-note').textContent=!configured?'Envoi en ligne indisponible. Contactez DJ ICE. Votre brouillon est conservé.':cloudLoading?'Préparation de la connexion…':ready?'Envoi sécurisé vers l’espace DJ, après validation du programme.':'Connexion en ligne indisponible. Réessayez ou contactez DJ ICE. Votre brouillon est conservé.';
   $('cloud-admin-status').textContent=!configured?'Configuration Firebase requise.':cloudLoading?'Chargement de Firebase…':admin?'Compte DJ connecté. Vous pouvez récupérer et sauvegarder les dossiers.':ready?'Connectez le compte Google administrateur.':'Firebase indisponible.';
   $('cloud-admin-login').hidden=!enabled||admin;$('cloud-admin-pull').hidden=!admin;$('cloud-admin-push').hidden=!admin;$('cloud-admin-logout').hidden=!admin;
   $('cloud-admin-pull').disabled=syncBusy;$('cloud-admin-push').disabled=syncBusy;$('cloud-admin-logout').disabled=syncBusy;
@@ -308,8 +307,7 @@
   $('new-draft').onclick=()=>newDraft();$('delete-draft').onclick=()=>{if(!confirm('Supprimer ce brouillon sur cet appareil ? Une copie déjà transmise ne sera pas effacée.'))return;drafts=drafts.filter(x=>x.plan.id!==activeId);if(!drafts.length)drafts=[{plan:C.create(),receipt:null}];activeId=drafts[0].plan.id;persistClient();renderEditor();};
   $('validate-plan').onclick=validatePlan;$('print-plan').onclick=()=>printPlan(current());$('send-plan').onclick=sendDialog;$('export-client').onclick=()=>exportPlan(current());
   $('import-client').onchange=async()=>{const f=$('import-client').files[0];try{newDraft(parseImport(await fileJSON(f)));toast('Planning importé.');}catch(e){toast(e.message);}finally{$('import-client').value='';}};
-  $('close-send').onclick=()=>$('send-dialog').close();$('download-send').onclick=()=>exportPlan(current());$('copy-send').onclick=()=>copyText(C.emailText(current()));
-  $('email-send').onclick=()=>{const p=current();const body=C.emailText(p),subject='Planning de soirée - '+(p.names||'Client')+' ('+(p.date||'date à préciser')+')';const url='mailto:'+DJ_EMAIL+'?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body);if(url.length>17000){toast('Planning trop long pour le brouillon e-mail. Téléchargez le fichier ou copiez le texte.');return;}location.href=url;};
+  $('close-send').onclick=()=>$('send-dialog').close();
   $('send-cloud').onclick=submitCloud;$('check-cloud').onclick=checkCloud;
   $('unlock-form').onsubmit=e=>{e.preventDefault();unlock();};$('lock-admin').onclick=()=>lockAdmin(false);
   $('admin-search').oninput=renderAdminList;$('admin-filter').onchange=renderAdminList;$('new-admin-plan').onclick=newAdminPlan;$('save-admin-plan').onclick=saveAdminPlan;
