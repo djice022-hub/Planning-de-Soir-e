@@ -1,0 +1,19 @@
+DJ ICE — PLANNING DE SOIRÉE : GUIDE
+=================================
+
+L'application est utilisable maintenant en local : brouillons clients, dossiers DJ chiffrés par mot de passe, PDF via la boîte d'impression, import/export JSON, mode DJ en direct et transmission par e-mail ou fichier. L'ancien brouillon du navigateur est importé sans effacer sa sauvegarde d'origine. Le code administrateur local ne quitte pas cet appareil.
+
+POUR ACTIVER LA TRANSMISSION ET LA SAUVEGARDE EN LIGNE
+1. Créez un projet Firebase distinct pour le planning (ne modifiez pas les règles de votre Photobooth ou site DJ).
+2. Firebase > Authentication > Méthodes de connexion : activez Anonyme et Google. Les visiteurs peuvent envoyer leur propre planning, sans lire les dossiers d'autres clients. Google est réservé au compte DJ autorisé.
+3. Authentication > Paramètres > Domaines autorisés : ajoutez djice022-hub.github.io.
+4. Créez une base Cloud Firestore en mode production. Dans Règles, publiez les règles du fichier planning.rules de ce dépôt, uniquement si ce projet est dédié au planning. Ces règles n'autorisent aucune lecture publique. Testez avant publication : client anonyme A peut créer/lire son dossier, ne peut pas lire celui de B, lister les dossiers, se déclarer confirmé ou accéder aux sauvegardes DJ. Seul le compte Google vérifié djice022@gmail.com peut lister les dossiers et modifier leurs statuts. Ne communiquez aucun mot de passe.
+5. Firebase > Paramètres du projet > Vos applications > application Web : récupérez la configuration Firebase Web publique. Remplacez null dans planning-config.js par cet objet. N'ajoutez jamais de clé privée de compte de service.
+6. Après actualisation, envoyez un dossier test depuis l'espace client, puis ouvrez Espace DJ > connexion Google > Récupérer les plannings. Confirmez le dossier, synchronisez son statut ; vérifiez l'état d'envoi depuis le navigateur client. Le statut client dépend de la session anonyme conservée sur son navigateur.
+7. Le bouton Sauvegarder les dossiers en ligne permet à l'administrateur de sauvegarder ses dossiers dans une collection réservée à son compte Google ; les modifications locales ne sont pas envoyées silencieusement.
+
+L'envoi en ligne dépose le planning dans l'espace DJ ; aucun service d'envoi d'e-mail automatique n'est configuré. L'ancienne méthode e-mail ouvre un brouillon ; l'utilisateur doit cliquer sur Envoyer.
+Les exports JSON contiennent des données personnelles en clair : conservez-les dans un endroit privé. La suppression d'un brouillon local ne supprime pas sa soumission en ligne ; le DJ peut gérer les données depuis Firestore. Configurez et surveillez vos quotas (les opérations Firebase peuvent être facturées) et informez vos clients de l'usage des données.
+
+Documentation : https://firebase.google.com/docs/auth/web/anonymous-auth
+https://firebase.google.com/docs/firestore/security/rules-conditions

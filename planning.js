@@ -1,0 +1,306 @@
+'use strict';
+(()=>{
+ const C=window.PlanningCore,$=id=>document.getElementById(id);
+ const CLIENT_KEY='djice-planning-client-v1',OLD_KEY='dj_ice_client_planning',VAULT_KEY='djice-planning-vault-v1',DJ_EMAIL='djice022@gmail.com';
+ const fields=['names','email','date','location','type','guests','music','avoid','notes'];
+ const configured=!!(window.DJICE_PLANNING_FIREBASE?.apiKey&&window.DJICE_PLANNING_FIREBASE?.projectId&&window.DJICE_PLANNING_FIREBASE?.appId);
+ let drafts=[],activeId='',editing=null,view='client',vault=null,vaultKey=null,vaultSalt=null,vaultEpoch=0,saveQueue=Promise.resolve(),selectedId='',cloud=null,cloudConnected=false,cloudLoading=false,liveId='',liveTimer=null,lockTimer=null,toastTimer=null,printTimer=null;
+ let localError=false,lastEnvelope=null;
+ const activeDraft=()=>drafts.find(x=>x.plan.id===activeId);
+ const current=()=>editing?.plan||activeDraft()?.plan;
+ const record=()=>vault?.records.find(r=>r.id===selectedId);
+ const getStored=k=>{try{return localStorage.getItem(k);}catch{localError=true;return null;}};
+ const putStored=(k,v)=>{localStorage.setItem(k,v);};
+ function el(tag,cls='',value=''){const e=document.createElement(tag);if(cls)e.className=cls;if(value!==undefined&&value!==null)e.textContent=value;return e;}
+ function button(name,fn,cls='btn secondary'){const b=el('button',cls,name);b.type='button';b.onclick=fn;return b;}
+ function toast(message){$('toast').textContent=message;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,4200);}
+ function download(value,name,mime='application/json'){const blob=new Blob([typeof value==='string'?value:JSON.stringify(value,null,2)],{type:mime}),url=URL.createObjectURL(blob),a=el('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);}
+ function readLocal(){
+  let data;try{data=JSON.parse(getStored(CLIENT_KEY)||'null');}catch{}
+  if(data?.format==='djice-client-v1'&&Array.isArray(data.drafts))drafts=data.drafts.slice(0,40).map(x=>({plan:C.plan(x?.plan),receipt:C.validId(x?.receipt?.id)?{id:x.receipt.id,status:C.STATUS[x.receipt.status]?x.receipt.status:'received',time:Number(x.receipt.time)||0}:null}));
+  if(!drafts.length){let old;try{old=JSON.parse(getStored(OLD_KEY)||'null');}catch{}drafts=[{plan:old?C.migrate(old):C.create(),receipt:null}];}
+  const seen=new Set();drafts=drafts.filter(d=>{if(seen.has(d.plan.id))return false;seen.add(d.plan.id);return true;});
+  activeId=drafts.some(d=>d.plan.id===data?.activeId)?data.activeId:drafts[0].plan.id;
+  persistClient();
+ }
+ function persistClient(){
+  try{putStored(CLIENT_KEY,JSON.stringify({format:'djice-client-v1',activeId,drafts}));localError=false;}
+  catch{localError=true;}
+  if(view==='client'&&!editing)$('save-status').textContent=localError?'Brouillon non sauvegardé · exportez-le':'Brouillon sauvegardé sur cet appareil';
+ }
+ function markEdited(p=current()){
+  p.updatedAt=Date.now();p.approvedAt=null;
+  if(editing){$('save-status').textContent='Modification du dossier DJ';}else persistClient();
+  renderSummary();
+ }
+ function updateField(key,value){
+  const p=current();if(!p)return;
+  p[key]=key==='type'&&Object.hasOwn(C.TYPES,value)?value:key==='guests'?String(value).replace(/[^0-9]/g,'').slice(0,8):C.text(value,['music','avoid','notes'].includes(key)?3000:160);
+  if(key==='names')p.names=C.text(value,120);
+  markEdited();if(key==='type')renderTemplateState();if(!editing&&key==='names')renderDrafts(false);
+ }
+ function renderDrafts(reset=true){
+  const sel=$('draft-select'),old=sel.value;sel.replaceChildren();
+  drafts.forEach(d=>sel.append(new Option((d.plan.names||C.TYPES[d.plan.type]||'Préparation')+(d.plan.date?' · '+C.dateLabel(d.plan.date):''),d.plan.id)));
+  sel.value=activeId||old;if(reset)$('delete-draft').disabled=false;
+ }
+ function renderTemplateState(){document.querySelectorAll('[data-template]').forEach(b=>b.classList.toggle('selected',b.dataset.template===current()?.type));}
+ function renderEditor(){
+  const p=current();if(!p)return;
+  $('admin-view').hidden=true;$('editor-view').hidden=false;$('client-tab').classList.toggle('active',!editing);$('admin-tab').classList.toggle('active',!!editing);
+  $('drafts-panel').hidden=!!editing;$('back-admin').hidden=!editing;
+  $('editor-eyebrow').textContent=editing?'MODIFICATION DJ':'VOTRE ÉVÉNEMENT';
+  $('editor-heading').replaceChildren();$('editor-heading').append(document.createTextNode(editing?'Préparer ':'Une soirée '),el('em','',editing?'le dossier.':'à votre image.'));
+  $('editor-desc').textContent=editing?'Les modifications de ce dossier sont enregistrées dans votre espace DJ, jamais dans le brouillon client.':'Personnalisez les temps forts, les musiques et les animations. Préparez votre programme avec DJ ICE.';
+  $('validate-plan').hidden=!!editing;$('send-plan').hidden=!!editing;$('save-admin-plan').hidden=!editing;$('import-client').parentElement.hidden=!!editing;
+  for(const k of fields)$(k).value=p[k]||'';
+  if(!editing){renderDrafts();persistClient();}else $('save-status').textContent='Modification du dossier DJ';
+  renderTimeline();renderSummary();renderTemplateState();
+ }
+ function stepInput(label,control){const l=el('label','',label);l.append(control);return l;}
+ function makeInput(type,value,placeholder,max,fn){const i=el('input');i.type=type;i.value=value??'';if(placeholder)i.placeholder=placeholder;if(max)i.maxLength=max;i.addEventListener('input',()=>fn(i.value));return i;}
+ function renderTimeline(){
+  const p=current();if(!p)return;const box=$('timeline');box.replaceChildren();
+  if(!p.steps.length){box.append(el('div','empty','Aucun moment. Ajoutez une première étape.'));return;}
+  p.steps.forEach((s,index)=>{
+   const card=el('article','step'),top=el('div','step-top'),bottom=el('div','step-bottom'),actions=el('div','step-actions');
+   const change=(k,v)=>{s[k]=v;markEdited();};
+   const time=makeInput('time',s.time,'',0,v=>change('time',v)),day=el('select');for(const [v,t] of [[0,'Jour J'],[1,'J + 1'],[2,'J + 2']])day.append(new Option(t,v));day.value=s.day;day.onchange=()=>change('day',Number(day.value));
+   const duration=makeInput('number',s.duration,'',0,v=>change('duration',Math.min(720,Math.max(0,Number(v)||0))));duration.min=0;duration.max=720;duration.step=5;
+   const title=stepInput('Moment',makeInput('text',s.title,'Nom du moment',120,v=>change('title',v)));title.className='step-title';
+   const move=delta=>{const to=index+delta;if(to<0||to>=p.steps.length)return;[p.steps[index],p.steps[to]]=[p.steps[to],p.steps[index]];markEdited();renderTimeline();};
+   const up=button('↑',()=>move(-1),''),down=button('↓',()=>move(1),'');up.title=up.ariaLabel='Monter le moment';down.title=down.ariaLabel='Descendre le moment';up.disabled=index===0;down.disabled=index===p.steps.length-1;
+   const duplicate=button('⧉',()=>{if(p.steps.length>=60){toast('Maximum de 60 moments.');return;}p.steps.splice(index+1,0,C.step({...s,id:C.id()}));markEdited();renderTimeline();},'');duplicate.title=duplicate.ariaLabel='Dupliquer';
+   const del=button('×',()=>{if(!confirm('Supprimer ce moment ?'))return;p.steps.splice(index,1);markEdited();renderTimeline();},'remove');del.title=del.ariaLabel='Supprimer';
+   actions.append(up,down,duplicate,del);top.append(el('span','step-num',String(index+1).padStart(2,'0')),stepInput('Heure',time),stepInput('Jour',day),stepInput('Durée (min)',duration),title,actions);
+   bottom.append(stepInput('Musique',makeInput('text',s.song,'Titre / ambiance',200,v=>change('song',v))),stepInput('Consigne',makeInput('text',s.note,'Remarque pour DJ ICE',500,v=>change('note',v))));
+   card.append(top,bottom);box.append(card);
+  });
+ }
+ function renderSummary(){
+  const p=current();if(!p)return;
+  $('summary-name').textContent=p.names.trim()||'Votre événement';$('summary-date').textContent=C.dateLabel(p.date)+(p.location?' · '+p.location:'');$('summary-count').textContent=p.steps.length;$('summary-time').textContent=C.range(p);
+  const checks=C.checks(p),percent=Math.round(checks.filter(x=>x[1]).length/checks.length*100);$('progress-value').textContent=percent+' %';$('progress-bar').style.width=percent+'%';$('checklist').replaceChildren(...checks.map(([name,ok])=>el('li',ok?'ok':'',name)));
+  $('timeline-warning').textContent=C.warnings(p).join('\n');
+  const status=$('approval-state');status.classList.toggle('valid',!!p.approvedAt);status.textContent=p.approvedAt?'✓ Programme validé le '+new Date(p.approvedAt).toLocaleDateString('fr-FR'):'Planning en préparation';
+  if(!editing){const d=activeDraft();if(d?.receipt){const synced=d.receipt.time>=p.updatedAt;status.textContent+=(synced?' · Dernier envoi : '+(C.STATUS[d.receipt.status]||'Reçu'):' · Modifications non retransmises');}}
+ }
+ function addStep(){const p=current();if(p.steps.length>=60){toast('Maximum de 60 moments.');return;}p.steps.push(C.nextStep(p.steps));markEdited();renderTimeline();const last=$('timeline').lastElementChild;last?.querySelector('.step-title input')?.focus();}
+ function applyTemplate(type){
+  const p=current();if(p.steps.length&&!confirm('Remplacer les moments actuels par le modèle '+C.TYPES[type]+' ? Les informations de l’événement seront conservées.'))return;
+  p.type=type;p.steps=C.template(type);$('type').value=type;markEdited();renderTimeline();renderTemplateState();toast('Modèle chargé.');
+ }
+ function newDraft(p=C.create()){
+  if(drafts.length>=40){toast('Maximum de 40 préparations sur cet appareil.');return;}
+  drafts.push({plan:{...C.plan(p),id:C.id()},receipt:null});activeId=drafts.at(-1).plan.id;persistClient();renderEditor();
+ }
+ function validatePlan(){
+  const p=current(),missing=C.validate(p);if(missing.length){toast('À compléter : '+missing.join(', ')+'.');return false;}
+  const warnings=C.warnings(p);if(warnings.length&&!confirm(warnings.join('\n')+'\nValider malgré ces avertissements ?'))return false;
+  if(!confirm('Confirmez-vous que ce programme correspond à votre soirée ?'))return false;
+  p.approvedAt=Date.now();p.updatedAt=Date.now();if(!editing)persistClient();renderSummary();toast('Programme validé. Vous pouvez le transmettre au DJ.');return true;
+ }
+ function planFile(p){return {format:'djice-planning-v1',plan:C.plan(p)};}
+ function parseImport(data){
+  if(data?.format==='djice-planning-v1'&&data.plan)return C.plan(data.plan);
+  if(Array.isArray(data?.steps)&&('names'in data||'location'in data))return C.migrate(data);
+  throw Error('Ce fichier ne contient pas un planning DJ ICE.');
+ }
+ async function fileJSON(file){if(!file||file.size>8*1024*1024)throw Error('Fichier JSON de moins de 8 Mo requis.');try{return JSON.parse(await file.text());}catch{throw Error('Fichier JSON invalide.');}}
+ function exportPlan(p){download(planFile(p),'DJ_ICE_planning_'+(p.date||'brouillon')+'.json');toast('Fichier planning téléchargé.');}
+ function printPlan(p){
+  const box=$('print-view');box.replaceChildren();box.hidden=false;
+  box.append(el('div','print-brand','DJ ICE · PLANNING DE SOIRÉE'),el('h1','print-title',p.names||'Votre événement'));
+  const meta=el('div','print-meta');for(const [k,v] of [['Date',C.dateLabel(p.date)],['Lieu',p.location||'À préciser'],['Type',C.TYPES[p.type]],['Contact',p.email||'—'],['Invités',p.guests||'—'],['Validation',p.approvedAt?'Validé par le client':'Brouillon']])meta.append(el('div','',k+' : '+v));box.append(meta);
+  for(const [i,s] of p.steps.entries()){const item=el('div','print-step');item.append(el('h3','',(i+1)+'. '+C.timeLabel(s)+' · '+s.title+' — '+s.duration+' min'));if(s.song)item.append(el('p','','Musique : '+s.song));if(s.note)item.append(el('p','','Consigne : '+s.note));box.append(item);}
+  for(const [k,v] of [['Musiques souhaitées',p.music],['Musiques à éviter',p.avoid],['Consignes générales',p.notes]])if(v){const item=el('div','print-section');item.append(el('h3','',k),el('p','',v));box.append(item);}
+  clearTimeout(printTimer);printTimer=setTimeout(()=>{box.hidden=true;},180000);window.print();
+ }
+ function sendDialog(){
+  if(!current())return;if(configured&&!cloud&&!cloudLoading)prepareCloud();$('send-preview').textContent=C.emailText(current());updateCloudUI();$('send-dialog').showModal();
+ }
+ async function copyText(text){try{await navigator.clipboard.writeText(text);toast('Planning copié.');}catch{const ta=el('textarea');ta.value=text;document.body.append(ta);ta.select();const ok=document.execCommand('copy');ta.remove();toast(ok?'Planning copié.':'Copie impossible : téléchargez le fichier.');}}
+ function renderLock(){
+  const existing=!!getStored(VAULT_KEY);$('lock-title').textContent=existing?'Accéder à mes dossiers':'Créer mon espace DJ';$('lock-description').textContent=existing?'Déverrouillez votre coffre local.':'Choisissez un mot de passe d’au moins 8 caractères pour chiffrer vos dossiers DJ.';$('confirm-wrap').hidden=existing;$('admin-confirm').required=!existing;$('unlock-button').textContent=existing?'Déverrouiller':'Créer mon espace DJ';$('admin-password').autocomplete=existing?'current-password':'new-password';$('lock-msg').textContent='';
+ }
+ function persistVault(){
+  if(!vault||!vaultKey)return Promise.resolve(false);
+  const snapshot=JSON.parse(JSON.stringify(vault)),key=vaultKey,salt=vaultSalt,epoch=vaultEpoch;
+  saveQueue=saveQueue.catch(()=>{}).then(async()=>{try{const envelope=await C.encryptVault(snapshot,key,salt);if(epoch!==vaultEpoch)return false;if(getStored(VAULT_KEY)!==lastEnvelope){toast('Le coffre a changé dans un autre onglet. Exportez vos dossiers avant de quitter.');return false;}const value=JSON.stringify(envelope);putStored(VAULT_KEY,value);lastEnvelope=value;return true;}catch{toast('Sauvegarde du coffre impossible. Exportez vos dossiers avant de fermer.');return false;}});
+  return saveQueue;
+ }
+ async function unlock(){
+  const p=$('admin-password').value,b=$('unlock-button');if(p.length<8){$('lock-msg').textContent='8 caractères au minimum.';return;}
+  b.disabled=true;$('lock-msg').textContent='Déverrouillage sécurisé…';
+  try{
+   const stored=getStored(VAULT_KEY);lastEnvelope=stored;
+   if(stored){const result=await C.decryptVault(JSON.parse(stored),p);vault={records:C.records(result.value?.records),selectedId:result.value?.selectedId||''};vaultKey=result.key;vaultSalt=result.saltBytes;}
+   else{if(p!==$('admin-confirm').value)throw Error('Les mots de passe ne correspondent pas.');if(!window.crypto?.subtle)throw Error('Chiffrement indisponible sur ce navigateur.');vaultSalt=C.salt();vaultKey=await C.derive(p,vaultSalt);vault={records:[],selectedId:''};}
+   if(view!=='admin'){vault=null;vaultKey=null;vaultSalt=null;return;}
+   vaultEpoch++;selectedId=vault.records.find(r=>r.id===vault.selectedId)?.id||vault.records[0]?.id||'';
+   if(!stored&&!await persistVault())throw Error('Impossible d’enregistrer le coffre local.');
+   if(view!=='admin'){vault=null;vaultKey=null;vaultSalt=null;return;}
+   $('unlock-form').reset();$('lock-msg').textContent='';renderAdmin();armAutoLock();toast('Espace DJ déverrouillé.');
+  }catch(e){vault=null;vaultKey=null;vaultSalt=null;$('lock-msg').textContent=e?.message==='Les mots de passe ne correspondent pas.'?e.message:'Impossible de déverrouiller. Vérifiez le mot de passe ou le stockage.';}
+  finally{b.disabled=false;}
+ }
+ function armAutoLock(){clearTimeout(lockTimer);if(vault)lockTimer=setTimeout(()=>lockAdmin(true),15*60*1000);}
+ async function clearVault(force=false){
+  if(editing){
+   if(force){const p=C.plan(editing.plan),old=vault?.records.find(x=>x.id===editing.id);if(old){old.plan=p;old.updatedAt=Date.now();old.done=old.done.filter(id=>p.steps.some(s=>s.id===id));}else if(vault&&vault.records.length<200)vault.records.push(C.record({id:editing.id,plan:p,status:'draft'}));if(vault)await persistVault();}
+   else if(!confirm('Quitter la modification en cours sans l’enregistrer ?')){armAutoLock();return false;}
+   editing=null;
+  }
+  if(vault){const saved=await saveQueue.catch(()=>false);if(saved===false&&!force&&!confirm('La dernière sauvegarde n’a pas abouti. Verrouiller quand même ? Exportez vos dossiers si nécessaire.'))return false;}
+  if($('live-dialog').open)$('live-dialog').close();
+  clearTimeout(lockTimer);vaultEpoch++;vault=null;vaultKey=null;vaultSalt=null;lastEnvelope=null;selectedId='';cloudConnected=false;cloud?.disconnectAdmin().catch(()=>{});
+  $('admin-list').replaceChildren();$('admin-detail').replaceChildren();$('live-steps').replaceChildren();$('live-next').replaceChildren();
+  $('live-title').textContent='Programme';$('summary-name').textContent='Votre événement';$('summary-date').textContent='';$('timeline').replaceChildren();for(const k of fields)$(k).value='';
+  return true;
+ }
+ async function lockAdmin(force=false){if(await clearVault(force))showAdmin();}
+ async function showClient(){
+  if(vault){if(!await clearVault())return;}
+  else if(editing){editing=null;}
+  view='client';renderEditor();
+ }
+ function showAdmin(){
+  if(editing){if(!confirm('Quitter la modification sans l’enregistrer ?'))return;editing=null;}
+  view='admin';if(configured&&!cloud&&!cloudLoading)prepareCloud();$('editor-view').hidden=true;$('admin-view').hidden=false;$('client-tab').classList.remove('active');$('admin-tab').classList.add('active');
+  $('admin-lock').hidden=!!vault;$('admin-content').hidden=!vault;$('lock-admin').hidden=!vault;if(vault){renderAdmin();armAutoLock();}else renderLock();updateCloudUI();
+ }
+ function touchRecord(r){r.updatedAt=Date.now();vault.selectedId=selectedId;persistVault();renderAdminMetrics();}
+ function renderAdminMetrics(){
+  const list=vault?.records||[];$('metric-total').textContent=list.length;$('metric-pending').textContent=list.filter(r=>r.status==='draft'||r.status==='received').length;$('metric-confirmed').textContent=list.filter(r=>r.status==='confirmed').length;$('metric-done').textContent=list.filter(r=>r.status==='done').length;
+ }
+ function renderAdmin(){
+  if(!vault)return;view='admin';$('editor-view').hidden=true;$('admin-view').hidden=false;$('admin-lock').hidden=true;$('admin-content').hidden=false;$('lock-admin').hidden=false;$('client-tab').classList.remove('active');$('admin-tab').classList.add('active');renderAdminMetrics();renderAdminList();renderDetail();updateCloudUI();
+ }
+ function renderAdminList(){
+  if(!vault)return;const search=$('admin-search').value.trim().toLowerCase(),filter=$('admin-filter').value,list=$('admin-list');list.replaceChildren();
+  const items=vault.records.filter(r=>(!filter||r.status===filter)&&(!search||[r.plan.names,r.plan.location,r.plan.date,r.plan.email,C.TYPES[r.plan.type]].join(' ').toLowerCase().includes(search))).sort((a,b)=>(a.plan.date||'9999').localeCompare(b.plan.date||'9999')||b.updatedAt-a.updatedAt);
+  for(const r of items){const row=button('',()=>{selectedId=r.id;vault.selectedId=r.id;persistVault();renderAdminList();renderDetail();},'admin-row'+(selectedId===r.id?' active':''));const copy=el('div');copy.append(el('strong','',r.plan.names||'Nouveau dossier'),el('small','',C.dateLabel(r.plan.date)+' · '+(r.plan.location||C.TYPES[r.plan.type])));row.append(copy,el('span','pill '+r.status,C.STATUS[r.status]));list.append(row);}
+  if(!items.length)list.append(el('div','empty',vault.records.length?'Aucun dossier correspondant.':'Aucun dossier. Créez un événement ou importez un planning client.'));
+ }
+ function renderDetail(){
+  const box=$('admin-detail'),r=record();box.replaceChildren();
+  if(!r){box.append(el('h2','','Détail du dossier'),el('p','','Sélectionnez un événement pour voir son programme.'));return;}
+  const p=r.plan;box.append(el('h2','',p.names||'Nouveau dossier'),el('p','',C.dateLabel(p.date)+' · '+(p.location||'Lieu à préciser')));
+  const pill=el('span','pill '+r.status,C.STATUS[r.status]);box.append(pill);
+  const actions=el('div','toolbar wrap');actions.append(button('Modifier',()=>editRecord(r)),button('▶ Mode DJ',()=>openLive(r),'btn primary'),button('PDF',()=>printPlan(p)),button('Exporter',()=>exportPlan(p)));
+  if(r.remoteId&&cloudConnected)actions.append(button('Envoyer le statut',()=>sendStatus(r)));
+  box.append(actions);
+  const status=el('select');for(const [k,v] of Object.entries(C.STATUS))status.append(new Option(v,k));status.value=r.status;status.onchange=()=>{r.status=status.value;touchRecord(r);renderAdminList();pill.className='pill '+r.status;pill.textContent=C.STATUS[r.status];};
+  const notes=el('textarea');notes.rows=4;notes.maxLength=3000;notes.value=r.djNotes;notes.placeholder='Notes privées DJ, préparation technique…';notes.oninput=()=>{r.djNotes=notes.value;touchRecord(r);};
+  const info=el('div','fields one');info.append(stepInput('État du dossier',status),stepInput('Notes privées DJ',notes));box.append(info,el('h3','','Programme'));
+  if(!p.steps.length)box.append(el('p','','Aucun moment enregistré.'));
+  for(const s of p.steps){const line=el('div','detail-line');line.append(el('strong','',C.timeLabel(s)+' · '+s.title),el('small','',s.duration+' min'+(s.song?' · '+s.song:'')+(r.done.includes(s.id)?' · Terminé':'')));box.append(line);}
+  box.append(button('Supprimer ce dossier local',async()=>{if(!confirm('Supprimer uniquement ce dossier local ? Les éventuelles copies Firebase ne seront pas supprimées.'))return;vault.records=vault.records.filter(x=>x.id!==r.id);selectedId=vault.records[0]?.id||'';vault.selectedId=selectedId;await persistVault();renderAdmin();},'btn subtle full'));
+ }
+ function editRecord(r){if(!vault)return;editing={id:r.id,plan:C.plan(r.plan)};view='editor';renderEditor();window.scrollTo({top:0});}
+ function newAdminPlan(){if(!vault)return;if(vault.records.length>=200){toast('Maximum de 200 dossiers.');return;}editing={id:C.id(),plan:C.create('mariage',false)};view='editor';renderEditor();window.scrollTo({top:0});}
+ async function saveAdminPlan(){
+  if(!vault||!editing)return;const p=C.plan(editing.plan),old=vault.records.find(x=>x.id===editing.id);
+  if(!old&&vault.records.length>=200){toast('Maximum de 200 dossiers.');return;}
+  if(old){old.plan=p;old.done=old.done.filter(id=>p.steps.some(s=>s.id===id));old.updatedAt=Date.now();}
+  else vault.records.push(C.record({id:editing.id,plan:p,status:'draft'}));
+  selectedId=editing.id;vault.selectedId=selectedId;const ok=await persistVault();if(!ok)return;editing=null;renderAdmin();toast('Dossier enregistré.');
+ }
+ function importPlanIntoVault(p){
+  if(!vault)return false;const existing=vault.records.find(r=>r.plan.id===p.id);
+  if(existing){if(!confirm('Ce planning existe déjà. Remplacer son programme ? Les notes DJ seront conservées.'))return false;existing.plan=p;existing.done=existing.done.filter(id=>p.steps.some(s=>s.id===id));existing.status=p.approvedAt?'received':'draft';existing.updatedAt=Date.now();selectedId=existing.id;}
+  else{if(vault.records.length>=200){toast('Maximum de 200 dossiers.');return false;}const r=C.record({id:C.id(),plan:p,status:p.approvedAt?'received':'draft'});vault.records.push(r);selectedId=r.id;}
+  return true;
+ }
+ async function importAdmin(file){
+  if(!vault)return;const epoch=vaultEpoch,data=await fileJSON(file);if(!vault||epoch!==vaultEpoch)return;
+  if(data?.format==='djice-dossiers-v1'&&Array.isArray(data.records)){
+   const imports=C.records(data.records);if(!confirm('Importer '+imports.length+' dossier(s) ? Les dossiers existants de même identifiant seront remplacés.'))return;
+   const map=new Map(vault.records.map(r=>[r.id,r]));for(const r of imports)map.set(r.id,r);if(map.size>200)throw Error('Maximum de 200 dossiers.');vault.records=[...map.values()];selectedId=imports[0]?.id||selectedId;
+  }else if(!importPlanIntoVault(parseImport(data)))return;
+  vault.selectedId=selectedId;if(await persistVault()){renderAdmin();toast('Import terminé.');}
+ }
+ function openLive(r){if(!vault)return;liveId=r.id;$('live-dialog').showModal();renderLive();clearInterval(liveTimer);liveTimer=setInterval(()=>{$('live-clock').textContent=new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit',second:'2-digit'});},1000);}
+ function renderLive(){
+  const r=vault?.records.find(x=>x.id===liveId);if(!r)return;
+  const steps=r.plan.steps,next=steps.find(s=>!r.done.includes(s.id));$('live-title').textContent=r.plan.names||'Programme';$('live-clock').textContent=new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit',second:'2-digit'});$('live-progress').textContent=r.done.filter(x=>steps.some(s=>s.id===x)).length+' / '+steps.length+' moments';
+  const n=$('live-next');n.replaceChildren(el('small','',next?'PROCHAIN MOMENT':'PROGRAMME TERMINÉ'),el('strong','',next?C.timeLabel(next)+' · '+next.title:'Tous les moments sont cochés.'));
+  if(next?.song)n.append(el('p','','Musique : '+next.song));if(next?.note)n.append(el('p','','Consigne : '+next.note));
+  $('live-complete').disabled=!next;
+  const list=$('live-steps');list.replaceChildren();for(const s of steps){const line=el('label','live-step'+(r.done.includes(s.id)?' done':'')),check=el('input');check.type='checkbox';check.checked=r.done.includes(s.id);check.onchange=()=>{if(check.checked){if(!r.done.includes(s.id))r.done.push(s.id);}else r.done=r.done.filter(x=>x!==s.id);touchRecord(r);renderLive();};const t=el('span');t.append(el('strong','',C.timeLabel(s)+' · '+s.title),el('small','',s.song||s.note||s.duration+' min'));line.append(check,t);list.append(line);}
+ }
+ async function prepareCloud(){
+  if(!configured||cloud||cloudLoading)return;cloudLoading=true;updateCloudUI();
+  try{cloud=await import('./planning-cloud.js?v=1');await cloud.ready();}catch{cloud=null;}finally{cloudLoading=false;updateCloudUI();}
+ }
+ function updateCloudUI(){
+  const ready=!!cloud,enabled=configured&&ready,admin=!!vault&&cloudConnected;
+  $('send-cloud').hidden=!enabled;$('check-cloud').hidden=!enabled||!activeDraft()?.receipt;
+  $('send-cloud-note').textContent=!configured?'Envoi en ligne non activé. Utilisez le fichier ou le brouillon e-mail.':cloudLoading?'Préparation de la connexion…':ready?'Envoi sécurisé vers l’espace DJ, après validation du programme.':'Connexion en ligne indisponible. Utilisez le fichier ou réessayez.';
+  $('cloud-admin-status').textContent=!configured?'Configuration Firebase requise.':cloudLoading?'Chargement de Firebase…':admin?'Compte DJ connecté. Vous pouvez récupérer et sauvegarder les dossiers.':ready?'Connectez le compte Google administrateur.':'Firebase indisponible.';
+  $('cloud-admin-login').hidden=!enabled||admin;$('cloud-admin-pull').hidden=!admin;$('cloud-admin-push').hidden=!admin;$('cloud-admin-logout').hidden=!admin;
+ }
+ async function submitCloud(){
+  const p=current();if(!cloud||editing||!p)return;
+  if(!p.approvedAt){toast('Validez d’abord votre programme.');return;}
+  const invalid=C.validate(p,{cloud:true});if(invalid.length){toast('À compléter : '+invalid.join(', ')+'.');return;}
+  if(!confirm('Transmettre les informations de ce planning à DJ ICE ?'))return;
+  const b=$('send-cloud'),draft=activeDraft(),snapshot=C.plan(p);b.disabled=true;$('send-cloud-note').textContent='Transmission en cours…';
+  try{const res=await cloud.submit(snapshot);draft.receipt={id:res.id,status:res.status,time:snapshot.updatedAt};persistClient();renderSummary();updateCloudUI();$('send-cloud-note').textContent='Planning transmis à DJ ICE. Référence : '+res.id;toast('Planning transmis en ligne.');}catch(e){$('send-cloud-note').textContent='Envoi non confirmé. Vérifiez Internet ou contactez DJ ICE. Le planning local est conservé.';}finally{b.disabled=false;}
+ }
+ async function checkCloud(){if(!cloud||!activeDraft()?.receipt)return;const d=activeDraft();try{const r=await cloud.clientStatus(d.receipt.id);d.receipt.status=r.status;persistClient();renderSummary();$('send-cloud-note').textContent='État de votre dossier : '+(C.STATUS[r.status]||r.status);}catch{$('send-cloud-note').textContent='État non disponible pour cette session. Votre brouillon est conservé.';}}
+ async function connectDJ(){
+  if(!vault||!cloud)return;const epoch=vaultEpoch,b=$('cloud-admin-login');b.disabled=true;
+  try{await cloud.connectAdmin();if(!vault||epoch!==vaultEpoch){await cloud.disconnectAdmin();return;}cloudConnected=true;toast('Compte DJ connecté.');renderDetail();}
+  catch{cloudConnected=false;toast('Connexion Google refusée ou règles Firebase non activées.');}finally{b.disabled=false;updateCloudUI();}
+ }
+ async function pullCloud(){
+  if(!vault||!cloudConnected)return;const epoch=vaultEpoch,b=$('cloud-admin-pull');b.disabled=true;
+  try{
+   const data=await cloud.pull();if(!vault||epoch!==vaultEpoch)return;
+   let added=0,updated=0;const map=new Map(vault.records.map(r=>[r.id,r]));
+   for(const v of data.backups){const r=C.record(v.payload),local=map.get(r.id);if(!local&&map.size<200){map.set(r.id,r);added++;}else if(local&&r.updatedAt>local.updatedAt){map.set(r.id,r);updated++;}}
+   const list=[...map.values()];
+   for(const v of data.submissions){
+    const p=C.plan(v.payload);let r=list.find(r=>r.remoteId===v.id);
+    if(!r){if(list.length>=200)continue;r=C.record({id:C.id(),plan:p,status:v.status,remoteId:v.id,cloudTime:v.cloudTime});list.push(r);added++;}
+    else if(v.cloudTime>r.cloudTime){const changed=p.updatedAt!==r.plan.updatedAt;if(changed){if(!confirm('Un nouveau programme est disponible pour « '+(p.names||'Client')+' ». Remplacer la version locale ?'))continue;r.plan=p;r.done=r.done.filter(x=>p.steps.some(s=>s.id===x));}r.status=C.STATUS[v.status]?v.status:r.status;r.cloudTime=v.cloudTime;r.updatedAt=Date.now();updated++;}
+   }
+   vault.records=list;selectedId=list.some(r=>r.id===selectedId)?selectedId:list[0]?.id||'';vault.selectedId=selectedId;
+   if(await persistVault()){renderAdmin();toast(added+' nouveau(x) dossier(s), '+updated+' mise(s) à jour.');}
+  }catch{toast('Récupération non confirmée. Les dossiers locaux sont conservés.');}finally{b.disabled=false;}
+ }
+ async function pushCloud(){
+  if(!vault||!cloudConnected||!confirm('Sauvegarder les dossiers DJ dans Firebase ? Leur accès est réservé au compte Google administrateur.'))return;
+  const b=$('cloud-admin-push');b.disabled=true;const snapshot=JSON.parse(JSON.stringify(vault.records));try{const n=await cloud.push(snapshot);toast(n+' dossier(s) sauvegardé(s) en ligne.');}catch{toast('Sauvegarde non confirmée ou partielle. Vérifiez Internet.');}finally{b.disabled=false;}
+ }
+ async function sendStatus(r){
+  if(!cloudConnected||!r.remoteId||!vault||r.status==='draft'){toast('Choisissez Reçu, Confirmé ou Terminé.');return;}
+  if(!confirm('Transmettre le statut « '+C.STATUS[r.status]+' » au client ?'))return;
+  try{await cloud.updateStatus(r.remoteId,r.status);toast('Statut transmis.');}catch{toast('Statut non transmis.');}
+ }
+ function bind(){
+  fields.forEach(k=>$(k).addEventListener('input',()=>updateField(k,$(k).value)));
+  $('client-tab').onclick=showClient;$('admin-tab').onclick=showAdmin;$('back-admin').onclick=showAdmin;
+  document.querySelectorAll('[data-template]').forEach(b=>b.onclick=()=>applyTemplate(b.dataset.template));
+  $('add-step').onclick=addStep;$('add-step-bottom').onclick=addStep;$('sort-steps').onclick=()=>{current().steps=C.ordered(current().steps);markEdited();renderTimeline();toast('Moments triés.');};
+  $('draft-select').onchange=()=>{activeId=$('draft-select').value;persistClient();renderEditor();};
+  $('new-draft').onclick=()=>newDraft();$('delete-draft').onclick=()=>{if(!confirm('Supprimer ce brouillon sur cet appareil ? Une copie déjà transmise ne sera pas effacée.'))return;drafts=drafts.filter(x=>x.plan.id!==activeId);if(!drafts.length)drafts=[{plan:C.create(),receipt:null}];activeId=drafts[0].plan.id;persistClient();renderEditor();};
+  $('validate-plan').onclick=validatePlan;$('print-plan').onclick=()=>printPlan(current());$('send-plan').onclick=sendDialog;$('export-client').onclick=()=>exportPlan(current());
+  $('import-client').onchange=async()=>{const f=$('import-client').files[0];try{newDraft(parseImport(await fileJSON(f)));toast('Planning importé.');}catch(e){toast(e.message);}finally{$('import-client').value='';}};
+  $('close-send').onclick=()=>$('send-dialog').close();$('download-send').onclick=()=>exportPlan(current());$('copy-send').onclick=()=>copyText(C.emailText(current()));
+  $('email-send').onclick=()=>{const p=current();const body=C.emailText(p),subject='Planning de soirée - '+(p.names||'Client')+' ('+(p.date||'date à préciser')+')';const url='mailto:'+DJ_EMAIL+'?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body);if(url.length>17000){toast('Planning trop long pour le brouillon e-mail. Téléchargez le fichier ou copiez le texte.');return;}location.href=url;};
+  $('send-cloud').onclick=submitCloud;$('check-cloud').onclick=checkCloud;
+  $('unlock-form').onsubmit=e=>{e.preventDefault();unlock();};$('lock-admin').onclick=()=>lockAdmin(false);
+  $('admin-search').oninput=renderAdminList;$('admin-filter').onchange=renderAdminList;$('new-admin-plan').onclick=newAdminPlan;$('save-admin-plan').onclick=saveAdminPlan;
+  $('import-admin').onchange=async()=>{try{await importAdmin($('import-admin').files[0]);}catch(e){toast(e.message);}finally{$('import-admin').value='';}};
+  $('export-admin').onclick=()=>{if(vault&&confirm('Télécharger les dossiers en JSON ? Ce fichier contient des données clients en clair. Conservez-le en sécurité.')){download({format:'djice-dossiers-v1',records:vault.records},'DJ_ICE_dossiers_'+new Date().toISOString().slice(0,10)+'.json');toast('Sauvegarde téléchargée.');}};
+  $('live-close').onclick=()=>$('live-dialog').close();$('live-dialog').addEventListener('close',()=>{clearInterval(liveTimer);liveId='';$('live-steps').replaceChildren();if(vault)renderDetail();});
+  $('live-complete').onclick=()=>{const r=vault?.records.find(x=>x.id===liveId),s=r?.plan.steps.find(x=>!r.done.includes(x.id));if(s){r.done.push(s.id);touchRecord(r);renderLive();}};
+  $('cloud-admin-login').onclick=connectDJ;$('cloud-admin-pull').onclick=pullCloud;$('cloud-admin-push').onclick=pushCloud;$('cloud-admin-logout').onclick=async()=>{if(cloud){await cloud.disconnectAdmin().catch(()=>{});cloudConnected=false;updateCloudUI();renderDetail();}};
+  window.addEventListener('afterprint',()=>{clearTimeout(printTimer);$('print-view').hidden=true;$('print-view').replaceChildren();});
+  for(const event of ['pointerdown','keydown','input'])document.addEventListener(event,()=>{if(vault)armAutoLock();},{passive:true});
+ }
+ function start(){readLocal();bind();renderEditor();if(configured)prepareCloud();else updateCloudUI();}
+ start();
+})();

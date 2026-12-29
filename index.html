@@ -1,450 +1,95 @@
-<!DOCTYPE html>
-<html lang="fr" class="dark">
+<!doctype html>
+<html lang="fr">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Planning de Soirée</title>
-    <!-- Tailwind CSS -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script>
-        tailwind.config = {
-            darkMode: 'class',
-            theme: {
-                extend: {
-                    colors: {
-                        djpurple: {
-                            400: '#a855f7',
-                            500: '#8a1c91',
-                            600: '#701278',
-                            700: '#580c5f',
-                            900: '#140516'
-                        },
-                        djgold: {
-                            400: '#f59e0b',
-                            500: '#d49b28',
-                            600: '#b87f18',
-                            700: '#8c5d0d'
-                        }
-                    }
-                }
-            }
-        }
-    </script>
-    <!-- Lucide Icons -->
-    <script src="https://unpkg.com/lucide@latest"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <style>
-        body { font-family: 'Plus Jakarta Sans', sans-serif; }
-        .gradient-gold-text {
-            background: linear-gradient(135deg, #fef08a 0%, #d49b28 100%);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-        }
-        .bg-dj-card {
-            background: rgba(20, 5, 22, 0.85);
-            backdrop-filter: blur(12px);
-        }
-        /* Permet de rendre l'icône du calendrier blanche sur les navigateurs web */
-        input[type="date"]::-webkit-calendar-picker-indicator {
-            filter: invert(1);
-            cursor: pointer;
-        }
-    </style>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101014"><meta name="description" content="Préparez le déroulement de votre événement avec DJ ICE.">
+  <title>DJ ICE · Planning de soirée</title>
+  <link rel="stylesheet" href="planning.css?v=1"><script defer src="planning-config.js?v=1"></script><script defer src="planning-core.js?v=1"></script><script defer src="planning.js?v=1"></script>
 </head>
-<body class="bg-black text-slate-100 min-h-screen flex flex-col justify-between selection:bg-djgold-500 selection:text-black">
-
-    <!-- Toast Notification -->
-    <div id="toast" class="fixed top-5 right-5 z-50 transform translate-y-[-100px] opacity-0 transition-all duration-300 bg-gradient-to-r from-djgold-500 to-amber-600 text-slate-950 font-bold px-5 py-3.5 rounded-2xl shadow-2xl flex items-center gap-3 text-sm">
-        <i data-lucide="check-circle" class="w-5 h-5 text-slate-950"></i>
-        <span id="toast-text">Message prêt !</span>
-    </div>
-
-    <!-- Email Modal -->
-    <div id="email-modal" class="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 hidden">
-        <div class="bg-djpurple-900 border border-djpurple-600/50 rounded-3xl p-6 max-w-lg w-full space-y-5 shadow-2xl relative">
-            <button onclick="closeEmailModal()" class="absolute top-4 right-4 text-slate-400 hover:text-white p-1">
-                <i data-lucide="x" class="w-5 h-5"></i>
-            </button>
-
-            <div class="flex items-center gap-3">
-                <div class="w-10 h-10 rounded-xl bg-black/60 border border-djgold-500/40 flex items-center justify-center shrink-0 text-djgold-400">
-                    <i data-lucide="mail" class="w-5 h-5"></i>
-                </div>
-                <div>
-                    <h3 class="font-extrabold text-white text-base">Envoyer au DJ</h3>
-                    <p class="text-xs text-djgold-400 font-medium">djice022@gmail.com</p>
-                </div>
+<body>
+  <header class="topbar"><div class="top-inner">
+    <a class="brand" href="./" aria-label="DJ ICE · Planning"><span class="brand-symbol" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span><strong>DJ ICE</strong><small>PLANNING DE SOIRÉE</small></span></a>
+    <nav aria-label="Espaces" class="nav"><button id="client-tab" type="button" class="nav-btn active">Espace client</button><button id="admin-tab" type="button" class="nav-btn">🔒 Espace DJ</button></nav>
+  </div></header>
+  <main class="shell">
+    <section id="editor-view">
+      <div class="hero">
+        <div><p class="eyebrow" id="editor-eyebrow">VOTRE ÉVÉNEMENT</p><h1 id="editor-heading">Une soirée <em>à votre image.</em></h1><p id="editor-desc">Personnalisez les temps forts, les musiques et les animations. Préparez votre programme avec DJ ICE.</p></div>
+        <div class="hero-actions"><span class="save-status" id="save-status" role="status">Brouillon sur cet appareil</span><button type="button" id="back-admin" class="btn secondary" hidden>← Retour aux dossiers</button></div>
+      </div>
+      <div class="workspace">
+        <div class="main-col">
+          <section class="panel drafts-panel" id="drafts-panel"><div class="section-row"><div><h2>Mes préparations</h2><p>Retrouvez les préparations enregistrées sur ce navigateur.</p></div><div class="toolbar"><button id="new-draft" class="btn secondary" type="button">+ Nouveau</button><button id="delete-draft" class="btn subtle" type="button">Supprimer</button></div></div><label>Préparation active<select id="draft-select"></select></label></section>
+          <section class="panel">
+            <div class="section-row"><div><h2>Votre événement</h2></div></div>
+            <div class="fields">
+              <label>Nom(s) des clients <input id="names" autocomplete="name" maxlength="120" placeholder="Camille et Alex"></label>
+              <label>Adresse e-mail <input id="email" type="email" autocomplete="email" maxlength="160" placeholder="vous@exemple.fr"></label>
+              <label>Date de l'événement <input id="date" type="date"></label>
+              <label>Lieu / salle <input id="location" maxlength="160" autocomplete="off" placeholder="Nom de la salle, ville"></label>
+              <label>Type d'événement <select id="type"><option value="mariage">Mariage</option><option value="anniversaire">Anniversaire</option><option value="prive">Soirée privée</option><option value="entreprise">Événement professionnel</option><option value="autre">Autre</option></select></label>
+              <label>Nombre d'invités (facultatif) <input id="guests" type="number" min="1" max="5000" placeholder="100"></label>
             </div>
-
-            <div class="bg-black/80 border border-slate-800 rounded-2xl p-4 space-y-2">
-                <div class="flex items-center justify-between text-xs text-slate-400 pb-2 border-b border-slate-800">
-                    <span>Destinataire : <strong class="text-djgold-400">djice022@gmail.com</strong></span>
-                </div>
-                <div id="modal-preview" class="text-xs font-mono text-slate-300 max-h-48 overflow-y-auto whitespace-pre-wrap pt-1"></div>
+          </section>
+          <section class="panel">
+            <div class="section-row"><div><h2>Choisir une base de départ</h2><p>Modifiez chaque moment à votre convenance.</p></div></div>
+            <div class="template-grid">
+              <button type="button" class="template" data-template="mariage"><span class="template-icon">💍</span><strong>Mariage</strong><small>Du cocktail à l'ouverture du bal</small></button>
+              <button type="button" class="template" data-template="anniversaire"><span class="template-icon">🎂</span><strong>Anniversaire</strong><small>Gâteau et moments festifs</small></button>
+              <button type="button" class="template" data-template="prive"><span class="template-icon">♫</span><strong>Soirée privée</strong><small>Accueil, ambiance, dancefloor</small></button>
+              <button type="button" class="template" data-template="entreprise"><span class="template-icon">◈</span><strong>Entreprise</strong><small>Accueil, discours et soirée</small></button>
             </div>
-
-            <div class="space-y-3">
-                <button onclick="sendEmailDirect()" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-djpurple-600 via-djpurple-500 to-djgold-500 hover:opacity-95 text-white font-bold text-sm shadow-lg shadow-djpurple-600/30 flex items-center justify-center gap-2.5 transition-all text-center">
-                    <i data-lucide="mail" class="w-4 h-4"></i>
-                    <span>Ouvrir mon application mail</span>
-                </button>
-
-                <button onclick="copyMailBody()" class="w-full py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 text-slate-300 font-semibold text-xs border border-slate-800 flex items-center justify-center gap-2 transition-all">
-                    <i data-lucide="copy" class="w-4 h-4 text-djgold-400"></i>
-                    <span>Copier le texte complet de l'e-mail</span>
-                </button>
+          </section>
+          <section class="panel">
+            <div class="section-row"><div><h2>Programme de la soirée</h2><p>Organisez les moments et les consignes pour le DJ.</p></div><div class="toolbar"><button type="button" id="sort-steps" class="btn subtle">Trier par heure</button><button type="button" id="add-step" class="btn primary">+ Moment</button></div></div>
+            <div id="timeline" class="timeline"></div><p id="timeline-warning" class="form-warning" role="status"></p><button id="add-step-bottom" type="button" class="btn dashed">+ Ajouter un moment</button>
+          </section>
+          <section class="panel">
+            <div class="section-row"><div><h2>Vos préférences et consignes</h2><p>Indiquez les titres, les genres et tout ce que le DJ doit savoir.</p></div></div>
+            <div class="fields">
+              <label>Musiques souhaitées<textarea id="music" maxlength="3000" rows="5" placeholder="Artistes, titres, styles…"></textarea></label>
+              <label>Musiques à éviter<textarea id="avoid" maxlength="3000" rows="5" placeholder="Titres ou genres à ne pas diffuser…"></textarea></label>
+              <label class="span2">Consignes générales<textarea id="notes" maxlength="3000" rows="4" placeholder="Surprises, discours, animations, contraintes de la salle…"></textarea></label>
             </div>
+          </section>
         </div>
-    </div>
-
-    <!-- Application Header -->
-    <header class="border-b border-djpurple-700/40 bg-black/90 backdrop-blur-xl sticky top-0 z-40">
-        <div class="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between">
-            <div class="flex items-center gap-3"></div>
+        <aside class="side-col">
+          <section class="panel summary-panel"><p class="eyebrow">RÉCAPITULATIF</p><h2 id="summary-name">Votre événement</h2><p id="summary-date">Date à préciser</p><div class="summary-metrics"><div><strong id="summary-count">0</strong><span>moments</span></div><div><strong id="summary-time">—</strong><span>programme</span></div></div>
+            <div class="progress-label"><span>Informations complètes</span><b id="progress-value">0 %</b></div><div class="progress-track"><div id="progress-bar"></div></div><ul id="checklist" class="checklist"></ul>
+            <div id="approval-state" class="status-box" role="status">Planning en préparation</div>
+            <button type="button" id="validate-plan" class="btn primary full">✓ Valider mon programme</button>
+            <button type="button" id="print-plan" class="btn secondary full">Imprimer / PDF</button>
+            <button type="button" id="send-plan" class="btn secondary full">Transmettre au DJ</button>
+            <button type="button" id="save-admin-plan" class="btn primary full" hidden>Enregistrer le dossier DJ</button>
+          </section>
+          <section class="panel help-panel"><h3>Vos données</h3><p>Le brouillon est enregistré sur ce navigateur. Rien n'est transmis sans action de votre part.</p><button id="export-client" class="btn subtle full" type="button">Télécharger le fichier planning</button><label class="file-label">Importer un fichier planning<input type="file" id="import-client" accept=".json,application/json"></label></section>
+        </aside>
+      </div>
+    </section>
+    <section id="admin-view" hidden>
+      <div class="hero"><div><p class="eyebrow">ESPACE PRIVÉ · DJ ICE</p><h1>Mes <em>événements.</em></h1><p>Préparez vos prestations et suivez votre programme en direct.</p></div><button type="button" id="lock-admin" class="btn secondary" hidden>Verrouiller</button></div>
+      <div id="admin-lock" class="panel lock-panel">
+        <div class="lock-emblem">🔒</div><h2 id="lock-title">Accéder à mes dossiers</h2><p id="lock-description">Votre espace DJ est protégé par un mot de passe local.</p>
+        <form id="unlock-form" class="fields one"><label>Mot de passe<input id="admin-password" type="password" minlength="8" maxlength="100" required autocomplete="current-password"></label><label id="confirm-wrap" hidden>Confirmer le mot de passe<input id="admin-confirm" type="password" minlength="8" maxlength="100" autocomplete="new-password"></label><button class="btn primary" type="submit" id="unlock-button">Déverrouiller</button></form>
+        <p id="lock-msg" class="form-warning" role="status"></p><p class="small">Les dossiers locaux du DJ sont chiffrés sur cet appareil. Conservez votre mot de passe : il ne peut pas être récupéré automatiquement.</p>
+      </div>
+      <div id="admin-content" hidden>
+        <div class="admin-metrics"><div class="metric"><span>Dossiers</span><strong id="metric-total">0</strong></div><div class="metric"><span>À préparer</span><strong id="metric-pending">0</strong></div><div class="metric"><span>Confirmés</span><strong id="metric-confirmed">0</strong></div><div class="metric"><span>Terminés</span><strong id="metric-done">0</strong></div></div>
+        <div class="admin-workspace">
+          <section class="panel">
+            <div class="section-row"><div><h2>Mes dossiers</h2><p>Recherchez ou créez une prestation.</p></div><button type="button" id="new-admin-plan" class="btn primary">+ Événement</button></div>
+            <div class="fields"><label>Rechercher<input id="admin-search" type="search" placeholder="Nom, lieu, date…"></label><label>État<select id="admin-filter"><option value="">Tous les dossiers</option><option value="draft">Brouillon</option><option value="received">Reçu</option><option value="confirmed">Confirmé</option><option value="done">Terminé</option></select></label></div>
+            <div id="admin-list" class="admin-list"></div>
+            <div class="toolbar wrap"><button type="button" id="export-admin" class="btn secondary">Exporter les dossiers</button><label class="file-label small">Importer un planning ou une sauvegarde<input id="import-admin" type="file" accept=".json,application/json"></label></div>
+          </section>
+          <section class="panel detail-panel" id="admin-detail"></section>
         </div>
-    </header>
-
-    <!-- Main Container -->
-    <main class="max-w-4xl w-full mx-auto px-4 py-6 space-y-6 flex-1">
-
-        <!-- Welcome Banner -->
-        <div class="bg-gradient-to-r from-djpurple-900/60 via-black to-djpurple-900/60 border border-djpurple-600/30 rounded-3xl p-5 sm:p-6 text-center space-y-3 shadow-2xl relative overflow-hidden">
-            <div class="absolute -right-10 -bottom-10 w-40 h-40 bg-djgold-500/10 rounded-full blur-2xl pointer-events-none"></div>
-            <div class="absolute -left-10 -top-10 w-40 h-40 bg-djpurple-500/20 rounded-full blur-2xl pointer-events-none"></div>
-            
-            <h2 class="text-xl sm:text-2xl font-black text-white">Préparez le programme parfait pour votre soirée</h2>
-            <p class="text-xs sm:text-sm text-slate-300 max-w-lg mx-auto">
-                Complétez les horaires, vos musiques clés et remarques, puis envoyez directement votre programme au DJ !
-            </p>
-        </div>
-
-        <!-- STEP 1: Quick Infos -->
-        <section class="bg-dj-card border border-djpurple-700/30 rounded-2xl p-5 sm:p-6 shadow-xl space-y-4">
-            <div class="flex items-center gap-2 text-djgold-400 font-bold text-xs uppercase tracking-wider">
-                <i data-lucide="user" class="w-4 h-4 text-djpurple-400"></i>
-                <span>1. Vos Informations</span>
-            </div>
-
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div>
-                    <label class="block text-xs font-medium text-slate-400 mb-1">Vos Noms / Prénoms</label>
-                    <input type="text" id="client-names" oninput="saveData()" placeholder="Ex: Sophie & Alexandre" class="w-full bg-black/60 border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-djgold-500 transition-colors">
-                </div>
-                <div>
-                    <label class="block text-xs font-medium text-slate-400 mb-1">Date de l'événement</label>
-                    <input type="date" id="event-date" oninput="saveData()" class="w-full bg-black/60 border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-djgold-500 transition-colors">
-                </div>
-                <div>
-                    <label class="block text-xs font-medium text-slate-400 mb-1">Lieu / Salle</label>
-                    <input type="text" id="event-location" oninput="saveData()" placeholder="Ex: Château des Fêtes" class="w-full bg-black/60 border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-djgold-500 transition-colors">
-                </div>
-            </div>
-        </section>
-
-        <!-- STEP 2: Choose Template Cards -->
-        <section class="space-y-3">
-            <div class="flex items-center gap-2 text-djgold-400 font-bold text-xs uppercase tracking-wider">
-                <i data-lucide="sparkles" class="w-4 h-4 text-djpurple-400"></i>
-                <span>2. Choisissez votre type de soirée</span>
-            </div>
-
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <button onclick="applyTemplate('mariage')" id="btn-mariage" class="p-4 rounded-2xl bg-dj-card border border-slate-800 hover:border-djgold-500/60 text-left transition-all group flex flex-col justify-between h-32 relative overflow-hidden">
-                    <div class="flex items-center justify-between w-full">
-                        <span class="text-2xl">💍</span>
-                        <span class="text-[10px] font-bold bg-djpurple-500/20 text-djpurple-400 px-2 py-0.5 rounded-md border border-djpurple-500/30">Modèle Mariage</span>
-                    </div>
-                    <div>
-                        <h3 class="font-bold text-white group-hover:text-djgold-400 transition-colors">Mariage</h3>
-                        <p class="text-xs text-slate-400">Cocktail, entrée, ouverture de bal, gâteau...</p>
-                    </div>
-                </button>
-
-                <button onclick="applyTemplate('anniversaire')" id="btn-anniversaire" class="p-4 rounded-2xl bg-dj-card border border-slate-800 hover:border-djgold-500/60 text-left transition-all group flex flex-col justify-between h-32 relative overflow-hidden">
-                    <div class="flex items-center justify-between w-full">
-                        <span class="text-2xl">🎂</span>
-                        <span class="text-[10px] font-bold bg-djgold-500/20 text-djgold-400 px-2 py-0.5 rounded-md border border-djgold-500/30">Modèle Anniv</span>
-                    </div>
-                    <div>
-                        <h3 class="font-bold text-white group-hover:text-djgold-400 transition-colors">Anniversaire</h3>
-                        <p class="text-xs text-slate-400">Apéro, bougies, animation & dancefloor...</p>
-                    </div>
-                </button>
-
-                <button onclick="applyTemplate('prive')" id="btn-prive" class="p-4 rounded-2xl bg-dj-card border border-slate-800 hover:border-djgold-500/60 text-left transition-all group flex flex-col justify-between h-32 relative overflow-hidden">
-                    <div class="flex items-center justify-between w-full">
-                        <span class="text-2xl">🍸</span>
-                        <span class="text-[10px] font-bold bg-purple-500/20 text-purple-300 px-2 py-0.5 rounded-md border border-purple-500/30">Soirée Privée</span>
-                    </div>
-                    <div>
-                        <h3 class="font-bold text-white group-hover:text-djgold-400 transition-colors">Soirée Privée</h3>
-                        <p class="text-xs text-slate-400">Lounge, DJ set clubbing & ambiance...</p>
-                    </div>
-                </button>
-            </div>
-        </section>
-
-        <!-- STEP 3: Planning Items -->
-        <section class="bg-dj-card border border-djpurple-700/30 rounded-2xl p-5 sm:p-6 shadow-xl space-y-5">
-            <div class="flex items-center justify-between">
-                <div class="flex items-center gap-2 text-djgold-400 font-bold text-xs uppercase tracking-wider">
-                    <i data-lucide="clock" class="w-4 h-4 text-djpurple-400"></i>
-                    <span>3. Le programme de votre soirée</span>
-                </div>
-                <button onclick="addStep()" class="px-3 py-1.5 rounded-xl bg-djpurple-600/30 text-djgold-400 hover:bg-djpurple-600/50 text-xs font-semibold border border-djpurple-500/40 transition-all flex items-center gap-1.5">
-                    <i data-lucide="plus" class="w-4 h-4"></i>
-                    <span>Ajouter un moment</span>
-                </button>
-            </div>
-
-            <div id="steps-container" class="space-y-3.5"></div>
-
-            <div class="pt-2">
-                <button onclick="addStep()" class="w-full py-3.5 rounded-2xl border border-dashed border-slate-800 hover:border-djgold-500/50 text-slate-400 hover:text-djgold-400 text-xs font-medium transition-all flex items-center justify-center gap-2 bg-black/40">
-                    <i data-lucide="plus-circle" class="w-4 h-4 text-djpurple-400"></i>
-                    <span>Cliquer ici pour ajouter une étape supplémentaire</span>
-                </button>
-            </div>
-        </section>
-
-        <!-- STEP 4: Direct Action Card -->
-        <section class="bg-gradient-to-r from-djpurple-900/60 via-black to-djpurple-900/60 border border-djgold-500/40 rounded-3xl p-6 text-center space-y-4 shadow-2xl relative">
-            <div class="w-12 h-12 bg-djgold-500/10 text-djgold-400 rounded-2xl flex items-center justify-center mx-auto border border-djgold-500/30">
-                <i data-lucide="send" class="w-6 h-6"></i>
-            </div>
-            <div>
-                <h3 class="text-lg font-bold text-white">Prêt à transmettre votre programme ?</h3>
-                <p class="text-xs text-slate-300 max-w-md mx-auto mt-1">
-                    Envoyez votre programme complet en un seul clic au <span class="text-djgold-400 font-bold">DJ</span>.
-                </p>
-            </div>
-            <div class="flex items-center justify-center pt-2">
-                <button onclick="openEmailModal()" class="w-full sm:w-auto px-8 py-4 rounded-2xl bg-gradient-to-r from-djgold-500 to-amber-600 hover:from-djgold-600 hover:to-amber-700 text-slate-950 font-extrabold text-sm transition-all shadow-xl shadow-djgold-500/25 flex items-center justify-center gap-3">
-                    <i data-lucide="send" class="w-5 h-5"></i>
-                    <span>Envoyer directement mon programme au DJ</span>
-                </button>
-            </div>
-        </section>
-
-    </main>
-
-    <!-- Footer -->
-    <footer class="border-t border-slate-900 py-6 text-center text-xs text-slate-500 space-y-1">
-        <p class="font-semibold text-slate-400">Animation & Mix Événementiel</p>
-        <p class="text-[11px] text-slate-600">Contact : djice022@gmail.com • Vos modifications sont enregistrées sur cet appareil</p>
-    </footer>
-
-    <script>
-        const DJ_EMAIL = "djice022@gmail.com";
-
-        const templates = {
-            mariage: [
-                { time: "18:00", title: "Cocktail / Vin d'honneur", song: "Ambiance Lounge & Soft Pop", note: "Musique douce en extérieur" },
-                { time: "20:00", title: "Entrée des Mariés en Salle", song: "Bruno Mars - Uptown Funk", note: "Haute énergie, accueil du public" },
-                { time: "20:30", title: "Repas & Discours", song: "Fond musical chill", note: "Micros prêtés pour les prises de parole" },
-                { time: "22:30", title: "Ouverture de Bal", song: "Ed Sheeran - Perfect", note: "Éclairage chaleureux & romantique" },
-                { time: "23:00", title: "Gâteau des Mariés", song: "Coldplay - A Sky Full of Stars", note: "Arrivée féerique du dessert" },
-                { time: "23:15", title: "Lancement du Dancefloor", song: "Hits Généralistes, Années 80/90, Pop, Electro", note: "Grosse ambiance jusqu'au bout de la nuit !" }
-            ],
-            anniversaire: [
-                { time: "19:30", title: "Accueil & Aperitif", song: "Hits Funk & Pop 90/2000", note: "Ambiance festive dès l'arrivée" },
-                { time: "21:00", title: "Buffet ou Dîner", song: "Fond musical dynamique", note: "Volume modéré pour discuter" },
-                { time: "22:30", title: "Bougies & Gâteau", song: "Stevie Wonder - Happy Birthday", note: "Annonce au micro" },
-                { time: "22:45", title: "Ouverture du Dancefloor", song: "Dua Lipa / Hits Actuels", note: "Place à la danse !" }
-            ],
-            prive: [
-                { time: "20:00", title: "Accueil Cocktail", song: "Deep House & Chill Lounge", note: "Ambiance chic" },
-                { time: "21:30", title: "Montée en puissance DJ Set", song: "House, Disco & Commercial Hits", note: "Lights show" },
-                { time: "02:00", title: "Clôture de soirée", song: "Track de fin", note: "Fin progressive" }
-            ]
-        };
-
-        let currentSteps = [];
-
-        window.addEventListener('DOMContentLoaded', () => {
-            loadSavedData();
-            lucide.createIcons();
-        });
-
-        function loadSavedData() {
-            const savedData = localStorage.getItem('dj_ice_client_planning');
-            if (savedData) {
-                try {
-                    const parsed = JSON.parse(savedData);
-                    document.getElementById('client-names').value = parsed.names || '';
-                    document.getElementById('event-date').value = parsed.date || '';
-                    document.getElementById('event-location').value = parsed.location || '';
-                    currentSteps = parsed.steps || templates.mariage;
-                } catch(e) {
-                    currentSteps = templates.mariage;
-                }
-            } else {
-                currentSteps = templates.mariage;
-            }
-            renderSteps();
-        }
-
-        function saveData() {
-            const names = document.getElementById('client-names').value;
-            const date = document.getElementById('event-date').value;
-            const location = document.getElementById('event-location').value;
-
-            const payload = { names, date, location, steps: currentSteps };
-            localStorage.setItem('dj_ice_client_planning', JSON.stringify(payload));
-        }
-
-        function applyTemplate(type) {
-            if (templates[type]) {
-                currentSteps = JSON.parse(JSON.stringify(templates[type]));
-                renderSteps();
-                saveData();
-                showToast(`Modèle "${type.toUpperCase()}" chargé !`);
-            }
-        }
-
-        function renderSteps() {
-            const container = document.getElementById('steps-container');
-            container.innerHTML = '';
-
-            currentSteps.forEach((step, index) => {
-                const card = document.createElement('div');
-                card.className = "bg-black/70 border border-slate-800/80 rounded-2xl p-4 transition-all hover:border-djpurple-600/50 space-y-3 relative group";
-                
-                card.innerHTML = `
-                    <div class="flex items-center justify-between gap-3">
-                        <div class="flex items-center gap-2 w-full sm:w-auto">
-                            <input type="time" value="${step.time}" onchange="updateStep(${index}, 'time', this.value)" class="bg-djpurple-900/60 border border-djpurple-700/50 rounded-xl px-2.5 py-1.5 text-xs font-mono font-bold text-djgold-400 focus:outline-none focus:border-djgold-500">
-                            <input type="text" value="${escapeHtml(step.title)}" oninput="updateStep(${index}, 'title', this.value)" placeholder="Titre du moment..." class="w-full sm:w-64 bg-slate-900/80 border border-slate-800 rounded-xl px-3 py-1.5 text-xs font-bold text-white focus:outline-none focus:border-djgold-500">
-                        </div>
-                        <button onclick="removeStep(${index})" class="p-2 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors" title="Supprimer">
-                            <i data-lucide="trash-2" class="w-4 h-4"></i>
-                        </button>
-                    </div>
-
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-                        <div class="flex items-center gap-2 bg-slate-900/80 px-3 py-2 rounded-xl border border-slate-800/80">
-                            <i data-lucide="disc" class="w-3.5 h-3.5 text-djpurple-400 shrink-0"></i>
-                            <input type="text" value="${escapeHtml(step.song || '')}" oninput="updateStep(${index}, 'song', this.value)" placeholder="Musique / Chanson souhaitée..." class="w-full bg-transparent text-xs text-slate-200 placeholder-slate-500 focus:outline-none">
-                        </div>
-                        <div class="flex items-center gap-2 bg-slate-900/80 px-3 py-2 rounded-xl border border-slate-800/80">
-                            <i data-lucide="message-square" class="w-3.5 h-3.5 text-djgold-400 shrink-0"></i>
-                            <input type="text" value="${escapeHtml(step.note || '')}" oninput="updateStep(${index}, 'note', this.value)" placeholder="Remarque ou consigne..." class="w-full bg-transparent text-xs text-slate-200 placeholder-slate-500 focus:outline-none">
-                        </div>
-                    </div>
-                `;
-                container.appendChild(card);
-            });
-
-            lucide.createIcons();
-        }
-
-        function updateStep(index, field, value) {
-            if (currentSteps[index]) {
-                currentSteps[index][field] = value;
-                saveData();
-            }
-        }
-
-        function addStep() {
-            let lastTime = "21:00";
-            if (currentSteps.length > 0) {
-                lastTime = currentSteps[currentSteps.length - 1].time;
-            }
-            currentSteps.push({ time: lastTime, title: "Nouveau moment", song: "", note: "" });
-            renderSteps();
-            saveData();
-        }
-
-        function removeStep(index) {
-            currentSteps.splice(index, 1);
-            renderSteps();
-            saveData();
-        }
-
-        function buildEmailContent() {
-            const names = document.getElementById('client-names').value || 'Client';
-            const date = document.getElementById('event-date').value || 'Non précisée';
-            const location = document.getElementById('event-location').value || 'Non précisé';
-
-            let subject = `Planning de soirée - ${names} (${date})`;
-            let text = `Bonjour,\n\nVoici le programme complet de notre soirée :\n\n`;
-            text += `👤 Nom(s) Client(s) : ${names}\n`;
-            text += `📅 Date de l'événement : ${date}\n`;
-            text += `📍 Lieu / Salle : ${location}\n\n`;
-            text += `====================================\n`;
-            text += `PROGRAMME DE LA SOIRÉE\n`;
-            text += `====================================\n\n`;
-
-            currentSteps.forEach(s => {
-                text += `⏰ [${s.time}] - ${s.title}\n`;
-                if (s.song) text += `   🎵 Musique : ${s.song}\n`;
-                if (s.note) text += `   💡 Note : ${s.note}\n`;
-                text += `\n`;
-            });
-
-            text += `====================================\n`;
-            text += `Merci, à très vite !`;
-
-            return { subject, text };
-        }
-
-        function openEmailModal() {
-            const { subject, text } = buildEmailContent();
-            document.getElementById('modal-preview').textContent = text;
-            document.getElementById('email-modal').classList.remove('hidden');
-        }
-
-        function closeEmailModal() {
-            document.getElementById('email-modal').classList.add('hidden');
-        }
-
-        function sendEmailDirect() {
-            const { subject, text } = buildEmailContent();
-            const mailtoUrl = `mailto:${DJ_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}`;
-            window.location.href = mailtoUrl;
-        }
-
-        function copyMailBody() {
-            const { text } = buildEmailContent();
-            
-            if (navigator.clipboard && navigator.clipboard.writeText) {
-                navigator.clipboard.writeText(text).then(() => {
-                    showToast("Texte copié ! Vous pouvez le coller dans votre e-mail.");
-                }).catch(() => {
-                    fallbackCopy(text);
-                });
-            } else {
-                fallbackCopy(text);
-            }
-        }
-
-        function fallbackCopy(text) {
-            const tempInput = document.createElement("textarea");
-            tempInput.value = text;
-            document.body.appendChild(tempInput);
-            tempInput.select();
-            try {
-                document.execCommand("copy");
-                showToast("Texte copié ! Vous pouvez le coller dans votre e-mail.");
-            } catch (err) {
-                showToast("Erreur lors de la copie.");
-            }
-            document.body.removeChild(tempInput);
-        }
-
-        function showToast(msg) {
-            const toast = document.getElementById('toast');
-            document.getElementById('toast-text').textContent = msg;
-            toast.classList.remove('translate-y-[-100px]', 'opacity-0');
-            setTimeout(() => {
-                toast.classList.add('translate-y-[-100px]', 'opacity-0');
-            }, 3500);
-        }
-
-        function escapeHtml(str) {
-            if (!str) return '';
-            return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
-        }
-    </script>
-</body>
-</html>
+        <section class="panel cloud-panel"><div class="section-row"><div><p class="eyebrow">SYNCHRONISATION</p><h2>Réception en ligne</h2><p id="cloud-admin-status" role="status">Configuration Firebase requise.</p></div><div class="toolbar wrap"><button type="button" id="cloud-admin-login" class="btn secondary" hidden>Connexion Google</button><button type="button" id="cloud-admin-pull" class="btn primary" hidden>Récupérer les plannings</button><button type="button" id="cloud-admin-push" class="btn secondary" hidden>Sauvegarder les dossiers</button><button type="button" id="cloud-admin-logout" class="btn subtle" hidden>Déconnecter</button></div></div><p class="small">La connexion en ligne est distincte du mot de passe local. Les dossiers ne sont jamais publics. <a href="ACTIVATION.txt" target="_blank" rel="noopener">Instructions d'activation Firebase</a>.</p></section>
+      </div>
+    </section>
+  </main>
+  <footer><span>DJ ICE · Planning de soirée</span><a href="https://djice022-hub.github.io/dj-ice/">Site DJ ICE</a></footer>
+  <dialog id="send-dialog" class="modal"><div class="section-row"><h2>Transmettre votre planning</h2><button class="icon-btn" type="button" id="close-send" aria-label="Fermer">×</button></div><p>Vérifiez votre programme avant de le transmettre.</p><div id="send-cloud-note" class="status-box">Envoi en ligne non configuré.</div><button id="send-cloud" class="btn primary full" type="button" hidden>Envoyer au DJ en ligne</button><button id="check-cloud" class="btn secondary full" type="button" hidden>Vérifier l’état de l’envoi</button><button id="download-send" class="btn secondary full" type="button">Télécharger le fichier à transmettre</button><button id="email-send" class="btn secondary full" type="button">Ouvrir mon application e-mail</button><button id="copy-send" class="btn subtle full" type="button">Copier le texte du planning</button><pre id="send-preview" class="send-preview"></pre><p class="small">L'e-mail s'ouvre en brouillon. Vous devez l'envoyer vous-même. Le partage en ligne, une fois configuré, transmet le dossier directement à l'espace DJ.</p></dialog>
+  <dialog id="live-dialog" class="modal live-modal"><div class="section-row"><div><p class="eyebrow">MODE DJ EN DIRECT</p><h2 id="live-title">Programme</h2></div><button id="live-close" type="button" class="icon-btn" aria-label="Fermer">×</button></div><div class="live-head"><strong id="live-clock">—</strong><span id="live-progress">0 / 0</span></div><div id="live-next" class="live-next"></div><div id="live-steps" class="live-steps"></div><button type="button" id="live-complete" class="btn primary full">Terminer le prochain moment</button></dialog>
+  <div id="toast" role="status" aria-live="polite" hidden></div><section id="print-view" hidden></section>
+</body></html>
