@@ -194,15 +194,17 @@
   if(!vault)return;view='admin';$('editor-view').hidden=true;$('admin-view').hidden=false;$('admin-lock').hidden=true;$('admin-content').hidden=false;$('lock-admin').hidden=false;$('client-tab').classList.remove('active');$('admin-tab').classList.add('active');renderAdminMetrics();renderAdminList();renderDetail();updateCloudUI();if(pendingQuote&&!quoteWorking)processQuote();
  }
  function renderAdminList(){
-  if(!vault)return;const search=$('admin-search').value.trim().toLowerCase(),filter=$('admin-filter').value,list=$('admin-list');list.replaceChildren();
-  const items=vault.records.filter(r=>(!filter||r.status===filter)&&(!search||[r.plan.names,r.plan.location,r.plan.date,r.plan.email,C.TYPES[r.plan.type]].join(' ').toLowerCase().includes(search))).sort((a,b)=>(a.plan.date||'9999').localeCompare(b.plan.date||'9999')||b.updatedAt-a.updatedAt);
-  for(const r of items){const row=button('',()=>{selectedId=r.id;vault.selectedId=r.id;persistVault();renderAdminList();renderDetail();},'admin-row'+(selectedId===r.id?' active':''));const copy=el('div');copy.append(el('strong','',r.plan.names||'Nouveau dossier'),el('small','',C.dateLabel(r.plan.date)+' · '+(r.plan.location||C.TYPES[r.plan.type])));row.append(copy,el('span','pill '+r.status,C.STATUS[r.status]));list.append(row);}
+  if(!vault)return;const search=$('admin-search').value.trim().toLowerCase(),filter=$('admin-filter').value,cat=$('admin-category').value,list=$('admin-list');list.replaceChildren();
+  const category=p=>['mariage','anniversaire','prive'].includes(p.type)?p.type:'autre';
+  for(const o of $('admin-category').options){const title=({mariage:'Mariages',anniversaire:'Anniversaires',prive:'Soirées privées',autre:'Autres'})[o.value]||'Tous les événements';o.textContent=title+' ('+vault.records.filter(r=>!o.value||category(r.plan)===o.value).length+')';}
+  const items=vault.records.filter(r=>(!filter||r.status===filter)&&(!cat||category(r.plan)===cat)&&(!search||[r.plan.names,r.plan.location,r.plan.date,r.plan.email,C.TYPES[r.plan.type]].join(' ').toLowerCase().includes(search))).sort((a,b)=>(a.plan.date||'9999').localeCompare(b.plan.date||'9999')||b.updatedAt-a.updatedAt);
+  for(const r of items){const row=button('',()=>{selectedId=r.id;vault.selectedId=r.id;persistVault();renderAdminList();renderDetail();},'admin-row'+(selectedId===r.id?' active':''));const copy=el('div');copy.append(el('strong','',r.plan.names||'Nouveau dossier'),el('small','',C.dateLabel(r.plan.date)+' · '+(C.TYPES[r.plan.type]||'Autre')+(r.plan.location?' · '+r.plan.location:'')));row.append(copy,el('span','pill '+r.status,C.STATUS[r.status]));list.append(row);}
   if(!items.length)list.append(el('div','empty',integratedCloud&&!cloudLoaded?'Connectez votre compte Google pour afficher les plannings.':vault.records.length?'Aucun dossier correspondant.':'Aucun dossier. Créez un événement ou importez un planning client.'));
  }
  function renderDetail(){
   const box=$('admin-detail'),r=record();box.replaceChildren();
   if(!r){box.append(el('h2','','Détail du dossier'),el('p','','Sélectionnez un événement pour voir son programme.'));return;}
-  const p=r.plan;box.append(el('h2','',p.names||'Nouveau dossier'),el('p','',C.dateLabel(p.date)+' · '+(p.location||'Lieu à préciser')));
+  const p=r.plan;box.append(el('h2','',p.names||'Nouveau dossier'),el('p','',C.dateLabel(p.date)+' · '+(C.TYPES[p.type]||'Autre')+' · '+(p.location||'Lieu à préciser')));
   const pill=el('span','pill '+r.status,C.STATUS[r.status]);box.append(pill);
   const actions=el('div','toolbar wrap');actions.append(button('Modifier',()=>editRecord(r)),button('▶ Mode DJ',()=>openLive(r),'btn primary'),button('PDF',()=>printPlan(p)),button('Exporter',()=>exportPlan(p)));
   if(r.remoteId&&cloudConnected)actions.append(button('Envoyer le statut',()=>sendStatus(r)));
@@ -369,7 +371,7 @@
   $('close-send').onclick=()=>$('send-dialog').close();
   $('send-cloud').onclick=submitCloud;$('check-cloud').onclick=checkCloud;
   $('unlock-form').onsubmit=e=>{e.preventDefault();unlock();};$('lock-admin').onclick=()=>lockAdmin(false);
-  $('admin-search').oninput=renderAdminList;$('admin-filter').onchange=renderAdminList;$('new-admin-plan').onclick=newAdminPlan;$('save-admin-plan').onclick=saveAdminPlan;
+  $('admin-search').oninput=renderAdminList;$('admin-filter').onchange=renderAdminList;$('admin-category').onchange=()=>{selectedId='';if(vault)vault.selectedId='';renderAdminList();renderDetail();};$('new-admin-plan').onclick=newAdminPlan;$('save-admin-plan').onclick=saveAdminPlan;
   $('import-admin').onchange=async()=>{try{await importAdmin($('import-admin').files[0]);}catch(e){toast(e.message);}finally{$('import-admin').value='';}};
   $('export-admin').onclick=()=>{if(vault&&confirm('Télécharger les dossiers en JSON ? Ce fichier contient des données clients en clair. Conservez-le en sécurité.')){download({format:'djice-dossiers-v1',records:vault.records},'DJ_ICE_dossiers_'+new Date().toISOString().slice(0,10)+'.json');toast('Sauvegarde téléchargée.');}};
   $('live-close').onclick=()=>$('live-dialog').close();$('live-dialog').addEventListener('close',()=>{clearInterval(liveTimer);liveId='';$('live-steps').replaceChildren();if(vault)renderDetail();});

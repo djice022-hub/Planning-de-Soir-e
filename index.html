@@ -5,7 +5,7 @@
   <meta name="theme-color" content="#101014"><meta name="description" content="Préparez le déroulement de votre événement avec DJ ICE.">
   <title>DJ ICE · Planning de soirée</title>
   <link rel="icon" type="image/webp" href="logo.webp">
-  <link rel="stylesheet" href="planning.css?v=6"><script defer src="planning-config.js?v=2"></script><script defer src="planning-core.js?v=1"></script><script defer src="planning.js?v=7"></script>
+  <link rel="stylesheet" href="planning.css?v=7"><script defer src="planning-config.js?v=2"></script><script defer src="planning-core.js?v=1"></script><script defer src="planning.js?v=8"></script>
 </head>
 <body>
   <header class="topbar"><div class="top-inner">
@@ -78,7 +78,7 @@
         <div class="admin-workspace">
           <section class="panel">
             <div class="section-row"><div><h2>Mes dossiers</h2><p>Recherchez ou créez une prestation.</p></div><button type="button" id="new-admin-plan" class="btn primary">+ Événement</button></div>
-            <div class="fields"><label>Rechercher<input id="admin-search" type="search" placeholder="Nom, lieu, date…"></label><label>État<select id="admin-filter"><option value="">Tous les dossiers</option><option value="draft">Brouillon</option><option value="received">Reçu</option><option value="confirmed">Confirmé</option><option value="done">Terminé</option></select></label></div>
+            <div class="fields"><label>Rechercher<input id="admin-search" type="search" placeholder="Nom, lieu, date…"></label><label>Catégorie<select id="admin-category"><option value="">Tous les événements</option><option value="mariage">Mariages</option><option value="anniversaire">Anniversaires</option><option value="prive">Soirées privées</option><option value="autre">Autres</option></select></label><label>État<select id="admin-filter"><option value="">Tous les dossiers</option><option value="draft">Brouillon</option><option value="received">Reçu</option><option value="confirmed">Confirmé</option><option value="done">Terminé</option></select></label></div>
             <div id="admin-list" class="admin-list"></div>
             <div class="toolbar wrap"><button type="button" id="export-admin" class="btn secondary">Exporter les dossiers</button><label class="file-label small">Importer un planning ou une sauvegarde<input id="import-admin" type="file" accept=".json,application/json"></label></div>
           </section>

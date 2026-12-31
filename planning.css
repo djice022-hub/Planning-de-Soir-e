@@ -17,3 +17,5 @@
 .integrated-cloud #admin-view>.hero .eyebrow{display:none}
 .integrated-cloud .shell{padding:10px 8px 18px}
 .integrated-cloud .hero h1{font-size:clamp(2rem,4vw,3.3rem)}
+
+.admin-workspace .fields:has(#admin-category){grid-template-columns:repeat(3,minmax(0,1fr))}@media(max-width:820px){.admin-workspace .fields:has(#admin-category){grid-template-columns:1fr}}
