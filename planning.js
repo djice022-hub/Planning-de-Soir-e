@@ -307,11 +307,11 @@
  }
  async function prepareCloud(){
   if(!configured||cloud||cloudLoading)return;cloudLoading=true;updateCloudUI();
-  try{cloud=integratedCloud?window.parent.DJICE_PLANNING_SERVICE:await import('./planning-cloud.js?v=2');if(!cloud)throw Error('Administration indisponible');await cloud.ready();}catch{cloud=null;}finally{cloudLoading=false;updateCloudUI();if(integratedCloud&&cloud&&vault&&!cloudConnected&&!connecting)connectDJ();}
+  try{cloud=integratedCloud?window.parent.DJICE_PLANNING_SERVICE:await import('./planning-cloud.js?v=3');if(!cloud)throw Error('Administration indisponible');await cloud.ready();}catch{cloud=null;}finally{cloudLoading=false;updateCloudUI();if(integratedCloud&&cloud&&vault&&!cloudConnected&&!connecting)connectDJ();}
  }
  function updateCloudUI(){
   const ready=!!cloud,enabled=configured&&ready,admin=!!vault&&cloudConnected;
-  $('send-cloud').hidden=!enabled;$('check-cloud').hidden=!enabled||!activeDraft()?.receipt;
+  $('send-cloud').hidden=!enabled;$('check-cloud').hidden=!enabled||!activeDraft()?.receipt;$('copy-resend').hidden=true;
   $('send-cloud-note').textContent=!configured?'Envoi en ligne indisponible. Contactez DJ ICE. Votre brouillon est conservé.':cloudLoading?'Préparation de la connexion…':ready?'Envoi sécurisé vers l’espace DJ, après validation du programme.':'Connexion en ligne indisponible. Réessayez ou contactez DJ ICE. Votre brouillon est conservé.';
   $('cloud-admin-status').textContent=!configured?'Configuration Firebase requise.':cloudLoading?'Chargement de Firebase…':admin?(integratedCloud?(cloudLoaded?'Compte DJ connecté. Les dossiers sont gérés en ligne.':'Compte DJ connecté. Récupérez les plannings pour commencer.'):'Compte DJ connecté. Vous pouvez récupérer et sauvegarder les dossiers.'):ready?'Connectez le compte Google administrateur.':'Firebase indisponible.';
   if(integratedCloud){$('cloud-admin-status').textContent=cloudLoaded?'Compte Administration DJ ICE connecté. Les actions sont synchronisées toutes les cinq minutes.':connecting||cloudLoading?'Connexion et récupération sécurisées…':'Synchronisation en préparation. Actualisez pour réessayer.';$('cloud-admin-login').textContent='Réessayer la synchronisation';}
@@ -319,15 +319,31 @@
   $('cloud-admin-pull').disabled=syncBusy;$('cloud-admin-push').disabled=syncBusy||(integratedCloud&&!cloudLoaded);$('cloud-admin-logout').disabled=syncBusy;
   if(integratedCloud){const can=canManage();for(const id of ['new-admin-plan','export-admin','import-admin'])$(id).disabled=!can;$('lock-admin').hidden=true;$('lock-admin').disabled=true;}
  }
+ function cloudFailure(e,checking=false){
+  const code=e?.code||'',refused=['permission-denied','planning/not-found','planning/owner-mismatch'].includes(code);
+  $('copy-resend').hidden=!refused;
+  if(refused)return 'Ce dossier est introuvable ou son accès est refusé. Il a peut-être été supprimé par DJ ICE. Si DJ ICE confirme sa suppression, créez une nouvelle copie pour le transmettre à nouveau.';
+  if(code==='auth/operation-not-allowed')return 'Connexion client refusée par le serveur. Contactez DJ ICE.';
+  if(code==='planning/too-large')return 'Planning trop volumineux. Réduisez les notes avant de réessayer.';
+  if(['unavailable','deadline-exceeded','auth/network-request-failed'].includes(code))return 'Serveur momentanément indisponible. Réessayez le même planning, sans créer de doublon.';
+  return checking?'État non disponible pour cette session. Votre brouillon est conservé.':'Envoi non confirmé. Réessayez le même planning ou contactez DJ ICE. Le planning local est conservé.';
+ }
+ function copyForResend(){
+  const p=current();if(!p||editing||$('copy-resend').hidden)return;
+  if(!confirm('Créer une nouvelle préparation indépendante avec toutes les informations ? Faites-le uniquement si DJ ICE a confirmé que le dossier précédent a été supprimé ou n’a pas été reçu.'))return;
+  const previous=activeId;newDraft({...C.plan(p),approvedAt:null,updatedAt:Date.now()});
+  if(activeId===previous)return;
+  $('copy-resend').hidden=true;$('send-dialog').close();toast('Nouvelle copie créée. Validez puis transmettez-la.');
+ }
  async function submitCloud(){
   const p=current();if(!cloud||editing||!p)return;
   if(!p.approvedAt){toast('Validez d’abord votre programme.');return;}
   const invalid=C.validate(p,{cloud:true});if(invalid.length){toast('À compléter : '+invalid.join(', ')+'.');return;}
   if(!confirm('Transmettre les informations de ce planning à DJ ICE ?'))return;
-  const b=$('send-cloud'),draft=activeDraft(),snapshot=C.plan(p);b.disabled=true;$('send-cloud-note').textContent='Transmission en cours…';
-  try{const res=await cloud.submit(snapshot);draft.receipt={id:res.id,status:res.status,time:snapshot.updatedAt};persistClient();renderSummary();updateCloudUI();$('send-cloud-note').textContent='Planning transmis à DJ ICE. Référence : '+res.id;toast('Planning transmis en ligne.');}catch(e){$('send-cloud-note').textContent='Envoi non confirmé. Vérifiez Internet ou contactez DJ ICE. Le planning local est conservé.';}finally{b.disabled=false;}
+  const b=$('send-cloud'),draft=activeDraft(),snapshot=C.plan(p);b.disabled=true;$('copy-resend').hidden=true;$('send-cloud-note').textContent='Transmission en cours…';
+  try{const res=await cloud.submit(snapshot);draft.receipt={id:res.id,status:res.status,time:snapshot.updatedAt};persistClient();renderSummary();updateCloudUI();$('send-cloud-note').textContent='Planning enregistré par le serveur. Il apparaîtra dans DJ ICE Manager après synchronisation (environ 5 minutes). Référence : '+res.id;toast('Planning transmis en ligne.');}catch(e){$('send-cloud-note').textContent=cloudFailure(e);}finally{b.disabled=false;}
  }
- async function checkCloud(){if(!cloud||!activeDraft()?.receipt)return;const d=activeDraft();try{const r=await cloud.clientStatus(d.receipt.id);d.receipt.status=r.status;persistClient();renderSummary();$('send-cloud-note').textContent='État de votre dossier : '+(C.STATUS[r.status]||r.status);}catch{$('send-cloud-note').textContent='État non disponible pour cette session. Votre brouillon est conservé.';}}
+ async function checkCloud(){if(!cloud||!activeDraft()?.receipt)return;const d=activeDraft();try{const r=await cloud.clientStatus(d.receipt.id);d.receipt.status=r.status;persistClient();renderSummary();$('send-cloud-note').textContent='État de votre dossier : '+(C.STATUS[r.status]||r.status);}catch(e){$('send-cloud-note').textContent=cloudFailure(e,true);}}
  async function connectDJ(){
   if(!vault||!cloud||connecting)return;connecting=true;const epoch=vaultEpoch,b=$('cloud-admin-login');b.disabled=true;updateCloudUI();
   try{await cloud.connectAdmin();if(!vault||epoch!==vaultEpoch){await cloud.disconnectAdmin();return;}cloudConnected=true;toast('Compte DJ connecté.');renderDetail();updateCloudUI();await pullCloud();}
@@ -370,7 +386,7 @@
   $('validate-plan').onclick=validatePlan;$('print-plan').onclick=()=>printPlan(current());$('send-plan').onclick=sendDialog;$('export-client').onclick=()=>exportPlan(current());
   $('import-client').onchange=async()=>{const f=$('import-client').files[0];try{newDraft(parseImport(await fileJSON(f)));toast('Planning importé.');}catch(e){toast(e.message);}finally{$('import-client').value='';}};
   $('close-send').onclick=()=>$('send-dialog').close();
-  $('send-cloud').onclick=submitCloud;$('check-cloud').onclick=checkCloud;
+  $('send-cloud').onclick=submitCloud;$('check-cloud').onclick=checkCloud;$('copy-resend').onclick=copyForResend;
   $('unlock-form').onsubmit=e=>{e.preventDefault();unlock();};$('lock-admin').onclick=()=>lockAdmin(false);
   $('admin-search').oninput=renderAdminList;$('admin-filter').onchange=renderAdminList;$('admin-category').onchange=()=>{selectedId='';if(vault)vault.selectedId='';renderAdminList();renderDetail();};$('new-admin-plan').onclick=newAdminPlan;$('save-admin-plan').onclick=saveAdminPlan;
   $('import-admin').onchange=async()=>{try{await importAdmin($('import-admin').files[0]);}catch(e){toast(e.message);}finally{$('import-admin').value='';}};
