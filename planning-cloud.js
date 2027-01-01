@@ -16,15 +16,15 @@ export async function connectAdmin(){try{await signInWithPopup(adminAuth,provide
 export async function disconnectAdmin(){await signOut(adminAuth);}
 export async function submit(plan){
  const user=await clientUser(),ref=doc(clientDb,'planningSubmissions',plan.id),payload=JSON.stringify(plan);
- if(payload.length>85000)throw Error('Planning trop volumineux.');
+ if(payload.length>85000)throw Object.assign(Error('Planning trop volumineux.'),{code:'planning/too-large'});
  await runTransaction(clientDb,async transaction=>{
    const snap=await transaction.get(ref);
-   if(snap.exists()){const d=snap.data();if(d.ownerUid!==user.uid)throw Error('Ce dossier appartient à une autre session. Créez une nouvelle préparation.');transaction.update(ref,{payload,status:'received',updatedAt:serverTimestamp()});}
+   if(snap.exists()){const d=snap.data();if(d.ownerUid!==user.uid)throw Object.assign(Error('Ce dossier appartient à une autre session. Créez une nouvelle préparation.'),{code:'planning/owner-mismatch'});transaction.update(ref,{payload,status:'received',updatedAt:serverTimestamp()});}
    else transaction.set(ref,{ownerUid:user.uid,payload,status:'received',createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
  });
  return {id:plan.id,status:'received'};
 }
-export async function clientStatus(id){const user=await clientUser();const snap=await getDocFromServer(doc(clientDb,'planningSubmissions',id));if(!snap.exists()||snap.data().ownerUid!==user.uid)throw Error('Aucun envoi trouvé pour cette session.');return {id,status:snap.data().status};}
+export async function clientStatus(id){const user=await clientUser();const snap=await getDocFromServer(doc(clientDb,'planningSubmissions',id));if(!snap.exists())throw Object.assign(Error('Aucun envoi trouvé pour cette session.'),{code:'planning/not-found'});if(snap.data().ownerUid!==user.uid)throw Object.assign(Error('Session différente.'),{code:'planning/owner-mismatch'});return {id,status:snap.data().status};}
 export async function pull(){
  adminOnly();
  const [submissions,backups,deletions]=await Promise.all([getDocsFromServer(query(collection(adminDb,'planningSubmissions'),orderBy('updatedAt','desc'),limit(200))),getDocsFromServer(query(collection(adminDb,'planningDjRecords'),orderBy('updatedAt','desc'),limit(200))),getDocsFromServer(collection(adminDb,'planningDeletions'))]);
